@@ -4,9 +4,9 @@ Este documento define el orden propuesto de cambios (changes) para construir Liv
 
 Cada change se implementa con `/opsx-propose` y `/opsx-apply`, siguiendo el flujo de OpenSpec.
 
-## Change 1: mvp-foundation (actual)
+## Change 1: mvp-foundation (completado)
 
-**Estado:** Planificado, listo para implementar con `/opsx-apply mvp-foundation`
+**Estado:** Completado — 68/68 tasks. Commit inicial `47aec6a`.
 
 **Incluye:**
 - Estructura del proyecto (SvelteKit + ASP.NET Core 10)
@@ -22,6 +22,8 @@ Cada change se implementa con `/opsx-propose` y `/opsx-apply`, siguiendo el fluj
 - Panel administrativo con UI
 - Gestion de participantes, catalogos, preguntas
 - Subida/procesamiento de imagenes
+
+**Notas de implementacion:** Node 22 en Docker (SvelteKit exige `>=22.17`); la API aplica migraciones EF al iniciar; tests de integracion con EF Core InMemory (`api/LiveContest.Tests`).
 
 **Ver:** `openspec/changes/mvp-foundation/`
 

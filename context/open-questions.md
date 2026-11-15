@@ -123,7 +123,7 @@ Detras de Nginx como reverse proxy (ya configurado en el servidor).
 ### 13. Roadmap de cambios -- RESUELTO
 
 **Decision:** Orden propuesto de changes:
-1. `mvp-foundation` (actual) - estructura, modelo de datos, APIs CRUD basicas
+1. `mvp-foundation` (completado, 68/68 tasks, commit `47aec6a`) - estructura, modelo de datos, APIs CRUD basicas
 2. `add-auth` - autenticacion/autorizacion
 3. `participant-registration` - registro de participantes
 4. `question-bank` - banco de preguntas
