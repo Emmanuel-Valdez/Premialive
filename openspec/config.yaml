@@ -1,0 +1,31 @@
+schema: spec-driven
+
+context: |
+  Proyecto: LiveContest — plataforma web multi-organizador para concursos interactivos en tiempo real.
+  Primer caso de uso: Ukiyo (tienda de indumentaria), pero la plataforma es agnostica a cualquier marca o rubro.
+  Idioma del dominio: español (Argentina).
+  Legislacion aplicable: Ley 25.326 de Proteccion de Datos Personales (Argentina).
+  Alcance inicial: 50–2.000 participantes concurrentes, 15–20 preguntas, ~10 min por concurso.
+  Stack: SvelteKit (frontend) + ASP.NET Core 10 API (backend) + SignalR (tiempo real) + PostgreSQL 16 + MinIO.
+  Deploy: Docker Compose (3 containers: app, postgres, minio) en Ubuntu VPS, Nginx reverse proxy.
+  Experiencia del equipo: .NET (VaultShop), PostgreSQL, MinIO, Docker Compose, Nginx.
+  Principios: mobile-first, server-authoritative, multi-organizador con separacion de datos.
+  Entrada cerrada: countdown de 1 min antes de arrancar, nadie se suma despues.
+  Ver /context para especificacion detallada.
+
+rules:
+  proposal:
+    - Redactar en español
+    - Incluir sección "No-objetivos" explícita
+    - Referenciar archivos de /context cuando aplique
+  specs:
+    - Redactar en español
+    - Criterios de aceptación verificables para cada requerimiento
+    - Distinguir claramente MVP de etapas posteriores
+  design:
+    - Justificar decisiones técnicas con alternativas evaluadas
+    - No asumir microservicios; preferir monolito modular
+    - Considerar el contexto argentino (latencia, legislación, pagos)
+  tasks:
+    - Cada tarea debe ser completada en máximo 4 horas
+    - Incluir criterios de verificación

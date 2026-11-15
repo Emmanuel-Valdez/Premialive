@@ -1,0 +1,32 @@
+# Secrets / entorno
+.env
+.env.*
+!.env.example
+
+# Node / SvelteKit
+node_modules/
+.svelte-kit/
+dist/
+build/
+
+# .NET
+bin/
+obj/
+*.user
+*.suo
+*.cache
+
+# IDEs
+.vs/
+.idea/
+
+# Logs
+*.log
+
+# Volumenes Docker locales
+postgres-data/
+minio-data/
+
+# Herramientas locales de agentes/skills (no son codigo del proyecto)
+.agents/
+.claude/
