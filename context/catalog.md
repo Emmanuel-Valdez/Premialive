@@ -35,7 +35,7 @@ Los elementos pertenecen al **organizador**, no al evento. Se reutilizan entre e
 1. **Referencia por URL externa**: Si la imagen ya existe en otra plataforma (ej: Ukiyo), solo se guarda la URL. No se descarga ni se copia.
    - Ventaja: no duplicar storage, rapido de configurar.
    - Desventaja: depende de que la URL siga disponible.
-   - Uso: `imagen.url_externa = "https://ukiyostudio.evaldez.ar/images/producto-123.webp"`
+   - Uso: `imagen.url_externa = "https://ejemplo.com/images/producto-123.webp"`
 
 2. **Upload a MinIO**: Si es una imagen nueva o se quiere independencia de URLs externas.
    - Se procesa, optimiza y almacena en MinIO.

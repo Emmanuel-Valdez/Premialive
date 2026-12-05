@@ -34,7 +34,11 @@ public static class SeedData
 
         var organizadorEmail = Config(configuration, "SEED_ORGANIZADOR_EMAIL", "organizador@test.com")
             .Trim().ToLowerInvariant();
-        var organizadorPassword = Config(configuration, "SEED_ORGANIZADOR_PASSWORD", "Password123!");
+        var organizadorPassword = configuration["SEED_ORGANIZADOR_PASSWORD"];
+if (string.IsNullOrWhiteSpace(organizadorPassword))
+{
+    throw new InvalidOperationException("SEED_ORGANIZADOR_PASSWORD no esta configurada. Definirla en .env antes de iniciar.");
+}
         var organizadorNombre = Config(configuration, "SEED_ORGANIZADOR_NOMBRE", "Organizador Demo");
         var organizadorSlug = Config(configuration, "SEED_ORGANIZADOR_SLUG", "demo").Trim();
 
@@ -56,7 +60,11 @@ public static class SeedData
 
         var adminEmail = Config(configuration, "SEED_ADMIN_EMAIL", "admin@livecontest.com")
             .Trim().ToLowerInvariant();
-        var adminPassword = Config(configuration, "SEED_ADMIN_PASSWORD", "AdminPass123!");
+        var adminPassword = configuration["SEED_ADMIN_PASSWORD"];
+if (string.IsNullOrWhiteSpace(adminPassword))
+{
+    throw new InvalidOperationException("SEED_ADMIN_PASSWORD no esta configurada. Definirla en .env antes de iniciar.");
+}
         await CrearUsuarioAsync(userManager, adminEmail, adminPassword, "PlatformAdmin");
 
         if (transaction is not null)

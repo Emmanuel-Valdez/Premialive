@@ -51,7 +51,13 @@ public class SeedDataTests
             {
                 ["JWT_KEY"] = "test-key-with-at-least-32-bytes-length!!",
                 ["JWT_ISSUER"] = "LiveContest",
-                ["JWT_AUDIENCE"] = "LiveContest"
+                ["JWT_AUDIENCE"] = "LiveContest",
+                ["SEED_ORGANIZADOR_EMAIL"] = "organizador@test.com",
+                ["SEED_ORGANIZADOR_PASSWORD"] = "Password123!",
+                ["SEED_ORGANIZADOR_NOMBRE"] = "Organizador Demo",
+                ["SEED_ORGANIZADOR_SLUG"] = "demo",
+                ["SEED_ADMIN_EMAIL"] = "admin@livecontest.com",
+                ["SEED_ADMIN_PASSWORD"] = "AdminPass123!"
             })
             .Build();
 

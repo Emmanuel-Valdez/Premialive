@@ -103,6 +103,10 @@ nginx/                    # Reverse proxy config
 - [`context/technical.md`](context/technical.md) — arquitectura completa
 - [`context/roadmap.md`](context/roadmap.md) — orden de implementacion
 
+## Seguridad en produccion
+
+Los valores por defecto de `SEED_ORGANIZADOR_PASSWORD` y `SEED_ADMIN_PASSWORD` son inseguros. En cualquier despliegue real, definir ambas variables en `.env` con passwords fuertes antes de arrancar la API. La API falla al iniciar si no estan definidas.
+
 ## Proximo paso
 
 El change `add-auth` esta en progreso (tasks 1-3.3 completas, tasks 4.1-6.2 pendientes). Para terminarlo:
