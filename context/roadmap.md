@@ -1,6 +1,6 @@
 # Roadmap de cambios
 
-Este documento define el orden propuesto de cambios (changes) para construir LiveContest de forma incremental.
+Este documento define el orden propuesto de cambios (changes) para construir PremiaLive de forma incremental.
 
 Cada change se implementa con `/opsx-propose` y `/opsx-apply`, siguiendo el flujo de OpenSpec.
 
@@ -232,3 +232,11 @@ Este roadmap es una guia, no esta grabado en piedra. El orden puede ajustarse se
 - Dependencias descubiertas durante implementacion
 
 Lo importante es mantener el enfoque incremental y verificar que cada change funciona antes de continuar.
+
+## Estado actual (05/12/2026)
+
+- Change `mvp-foundation`: completado y archivado.
+- Change `add-auth`: **en progreso** (tasks 1-3.3 completas, tasks 4.1-6.2 pendientes).
+- Plan de cierre disponible en [`plan/plan-add-auth-completion.md`](../plan/plan-add-auth-completion.md).
+- Repositorio publico: https://github.com/Emmanuel-Valdez/Premialive
+- **Proximo paso:** revisar el plan creado para terminar `add-auth` e iniciar la implementacion en otra sesion.

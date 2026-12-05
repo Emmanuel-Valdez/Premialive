@@ -1,5 +1,6 @@
-# LiveContest
+# PremiaLive
 
+Repositorio público: https://github.com/Emmanuel-Valdez/Premialive
 Plataforma web multi-organizador para organizar concursos interactivos en vivo. Mobile-first, server-authoritative, agnostica a cualquier marca o rubro.
 
 Toda la documentacion de producto y arquitectura esta en [`/context`](context/).
@@ -101,3 +102,11 @@ nginx/                    # Reverse proxy config
 - [`context/contest.md`](context/contest.md) — mecanica del concurso y puntuacion
 - [`context/technical.md`](context/technical.md) — arquitectura completa
 - [`context/roadmap.md`](context/roadmap.md) — orden de implementacion
+
+## Proximo paso
+
+El change `add-auth` esta en progreso (tasks 1-3.3 completas, tasks 4.1-6.2 pendientes). Para terminarlo:
+
+1. Revisar el plan detallado en [`plan/plan-add-auth-completion.md`](plan/plan-add-auth-completion.md).
+2. En otra sesion, implementar las tasks 4.1-6.2 siguiendo ese plan.
+3. Una vez cerrado `add-auth` (build + tests + verificacion manual), pasar al siguiente change del roadmap: `participant-registration`.

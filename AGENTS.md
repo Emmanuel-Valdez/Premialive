@@ -2,7 +2,9 @@
 
 ## Repo structure
 
-This is an **OpenSpec spec-driven planning workspace** for LiveContest — a multi-organizer live contest platform.
+This is an **OpenSpec spec-driven planning workspace** for PremiaLive — a multi-organizer live contest platform.
+
+Repositorio publico: https://github.com/Emmanuel-Valdez/Premialive
 
 ```
 context/             # Product specs, domain model, architecture decisions
