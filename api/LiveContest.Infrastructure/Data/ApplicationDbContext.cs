@@ -1,10 +1,12 @@
 using LiveContest.Core.Entities;
 using LiveContest.Core.Interfaces;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 
 namespace LiveContest.Infrastructure.Data;
 
-public class ApplicationDbContext : DbContext
+public class ApplicationDbContext : IdentityDbContext
 {
     private readonly ICurrentOrganizadorAccessor _currentOrganizador;
 
@@ -28,9 +30,18 @@ public class ApplicationDbContext : DbContext
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        base.OnModelCreating(modelBuilder);
+
         modelBuilder.Entity<Organizador>(e =>
         {
+            e.Property(x => x.UserId).HasMaxLength(450);
+            e.Property(x => x.Activo).HasDefaultValue(true);
+            e.HasIndex(x => x.UserId).IsUnique();
             e.HasIndex(x => x.Slug).IsUnique();
+            e.HasOne<IdentityUser>()
+                .WithOne()
+                .HasForeignKey<Organizador>(x => x.UserId)
+                .OnDelete(DeleteBehavior.SetNull);
         });
 
         modelBuilder.Entity<Evento>(e =>

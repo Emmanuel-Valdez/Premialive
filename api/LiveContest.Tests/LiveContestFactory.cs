@@ -20,7 +20,14 @@ public class LiveContestFactory : WebApplicationFactory<Program>
             config.AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["ConnectionStrings:DefaultConnection"] =
-                    "Host=localhost;Database=livecontest_tests;Username=test;Password=test"
+                    "Host=localhost;Database=livecontest_tests;Username=test;Password=test",
+                ["RATE_LIMIT_LOGIN"] = "10",
+                ["RATE_LIMIT_REGISTRO"] = "5",
+                ["SEED_ORGANIZADOR_EMAIL"] = "organizador@test.com",
+                ["SEED_ORGANIZADOR_PASSWORD"] = "Password123!",
+                ["SEED_ORGANIZADOR_SLUG"] = "demo",
+                ["SEED_ADMIN_EMAIL"] = "admin@livecontest.com",
+                ["SEED_ADMIN_PASSWORD"] = "AdminPass123!"
             }));
         builder.ConfigureServices(services =>
         {

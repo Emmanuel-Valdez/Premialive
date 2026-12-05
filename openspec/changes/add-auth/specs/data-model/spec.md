@@ -1,0 +1,95 @@
+## ADDED Requirements
+
+### Requirement: Tablas de Identity
+
+El sistema DEBE persistir las cuentas de organizadores y administradores usando el esquema de ASP.NET Core Identity en PostgreSQL, e incluir el vinculo unico entre cada organizador y su cuenta.
+
+#### Scenario: Tablas de Identity presentes
+- **WHEN** se inspecciona la base de datos
+- **THEN** existen las tablas `AspNetUsers`, `AspNetRoles`, `AspNetUserRoles`, `AspNetUserClaims`, `AspNetUserLogins` y `AspNetUserTokens`
+
+#### Scenario: Vinculo organizador-cuenta
+- **WHEN** se inspecciona la tabla de organizadores
+- **THEN** existe `user_id` con constraint UNIQUE y referencia a `AspNetUsers`
+
+#### Scenario: Un usuario por organizador
+- **WHEN** se intenta asociar una misma cuenta a dos organizadores
+- **THEN** la base rechaza la operacion por la constraint unica
+
+## MODIFIED Requirements
+
+### Requirement: Entidades core del dominio
+
+El sistema DEBE definir las siguientes entidades con sus atributos y relaciones segun `context/domain-model.md`:
+
+- **Organizador**: id, user_id (unico, vinculo a la cuenta de Identity), activo (default true), nombre, slug, contacto, datos fiscales, config visual
+- **Evento**: id, organizador_id, nombre, slug, estado, config visual, fecha/hora, duracion, cantidad de preguntas, reglas, premio, premio_consuelo, consuelo_habilitado, consuelo_min_respuestas, galería_id, banco_preguntas
+- **Participante**: id, evento_id, organizador_id, nombre, email, telefono, acepto B&C, consentimiento comercial, codigo_acceso, created_at
+- **Pregunta**: id, evento_id, enunciado, opciones[], correcta_idx, categoria, dificultad, estado, explicacion
+- **Elemento**: id, organizador_id, nombre, descripcion, imagenes[], precio, moneda, enlace_ext, categoria, posicion, estado
+- **Favorito**: id, participante_id, elemento_id, posicion (1-3), evento_id, elemento_snapshot
+- **Respuesta**: id, participante_id, pregunta_id, opcion_elegida, correcta, puntos_obtenidos, timestamp_respuesta, tiempo_restante
+
+#### Scenario: Entidades definidas en el modelo
+- **WHEN** se inspeccionan las entidades del dominio en el backend
+- **THEN** existen las 7 entidades core con todos los atributos especificados
+
+#### Scenario: Relaciones entre entidades
+- **WHEN** se inspeccionan las relaciones
+- **THEN** las relaciones siguen el modelo: Organizador 1:N Evento, Evento 1:N Participante, Participante 1:N Respuesta, Participante 1:3 Favorito, etc.
+
+#### Scenario: Organizador vinculado a su cuenta
+- **WHEN** se inspecciona un organizador registrado
+- **THEN** tiene un `user_id` unico que lo vincula a su cuenta de Identity
+
+#### Scenario: Organizador activo por defecto
+- **WHEN** se crea un organizador mediante registro
+- **THEN** su campo `activo` queda en true
+
+### Requirement: Migraciones de PostgreSQL
+
+El sistema DEBE tener migraciones de EF Core que creen el schema completo en PostgreSQL 16, incluyendo las tablas de Identity y el vinculo `user_id` en organizadores.
+
+#### Scenario: Migracion inicial creada
+- **WHEN** se ejecuta `dotnet ef migrations add InitialCreate`
+- **THEN** se genera la migracion con todas las tablas, indices, y constraints
+
+#### Scenario: Migracion aplica correctamente
+- **WHEN** se ejecuta `dotnet ef database update`
+- **THEN** la base de datos PostgreSQL se crea con el schema completo sin errores
+
+#### Scenario: Migraciones versionadas
+- **WHEN** se inspecciona el directorio de migraciones
+- **THEN** existen archivos de migracion versionados con timestamps
+
+#### Scenario: Migracion de autenticacion
+- **WHEN** se aplica la migracion de este change sobre una base existente
+- **THEN** se agregan las tablas de Identity y las columnas `user_id` y `activo` sin perder datos de organizadores, eventos ni participantes
+
+### Requirement: Indices y performance
+
+El sistema DEBE definir indices para optimizar las consultas mas frecuentes.
+
+#### Scenario: Indices en campos de busqueda
+- **WHEN** se inspeccionan las tablas en PostgreSQL
+- **THEN** existen indices en: email (Participante), slug (Evento, Organizador), estado (Evento), organizador_id (todas las entidades multi-tenancy)
+
+#### Scenario: Indices unicos
+- **WHEN** se inspeccionan las constraints
+- **THEN** existen constraints UNIQUE en: slug (Evento por organizador), email (Participante por evento), codigo_acceso (Participante), user_id (Organizador)
+
+### Requirement: Configuracion de EF Core
+
+El sistema DEBE configurar EF Core con Npgsql para PostgreSQL, incluyendo el DbContext de Identity, la configuracion de entidades, y los patrones de repositorio.
+
+#### Scenario: DbContext configurado
+- **WHEN** se inicia el backend
+- **THEN** el DbContext se registra en el contenedor de DI con conexion a PostgreSQL e incluye las tablas de Identity
+
+#### Scenario: Entidades configuradas
+- **WHEN** se inspecciona el DbContext
+- **THEN** todas las entidades, incluidas las de Identity, estan configuradas con Fluent API o Data Annotations
+
+#### Scenario: Patron de repositorio
+- **WHEN** se inspecciona la arquitectura del backend
+- **THEN** existe un patron de repositorio o similar para acceso a datos

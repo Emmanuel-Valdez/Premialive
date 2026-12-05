@@ -10,6 +10,25 @@ public class SlugDuplicadoException : Exception
     }
 }
 
+public class EmailDuplicadoException : Exception
+{
+    public EmailDuplicadoException(string email)
+        : base($"Ya existe una cuenta con el email '{email}'.")
+    {
+    }
+}
+
+public class RegistroFallidoException : Exception
+{
+    public RegistroFallidoException(IReadOnlyList<string> errores)
+        : base("No se pudo completar el registro.")
+    {
+        Errores = errores;
+    }
+
+    public IReadOnlyList<string> Errores { get; }
+}
+
 public class OrganizadorConEventosException : Exception
 {
     public OrganizadorConEventosException(int organizadorId)
