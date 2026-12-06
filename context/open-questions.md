@@ -123,9 +123,9 @@ Detras de Nginx como reverse proxy (ya configurado en el servidor).
 ### 13. Roadmap de cambios -- RESUELTO
 
 **Decision:** Orden propuesto de changes:
-1. `mvp-foundation` (completado, 68/68 tasks, commit `47aec6a`) - estructura, modelo de datos, APIs CRUD basicas
-2. `add-auth` - autenticacion/autorizacion
-3. `participant-registration` - registro de participantes
+1. `mvp-foundation` (completado, 68/68 tasks, archivado `2026-11-15-mvp-foundation`, commit `47aec6a`) - estructura, modelo de datos, APIs CRUD basicas
+2. `add-auth` (completado, 21/21 tasks, archivado `2026-12-06-add-auth`, commit `9eaf5a8`) - Identity + JWT, RBAC, tenant por claim, hardenings H1-H5, specs sincronizados
+3. `participant-registration` (siguiente) - registro de participantes
 4. `question-bank` - banco de preguntas
 5. `catalog-and-favorites` - catalogo y favoritos
 6. `media-upload` - upload y procesamiento de imagenes

@@ -29,28 +29,31 @@ Cada change se implementa con `/opsx-propose` y `/opsx-apply`, siguiendo el fluj
 
 ---
 
-## Change 2: add-auth (siguiente despues de mvp-foundation)
+## Change 2: add-auth (completado)
 
-**Estado:** Planificado, pendiente de proponer con `/opsx-propose`
+**Estado:** Completado — 21/21 tasks. Archivado `2026-12-06` en `openspec/changes/archive/2026-12-06-add-auth/` (commit `9eaf5a8`).
 
 **Incluye:**
 - ASP.NET Core Identity para organizadores y admins
-- JWT Bearer tokens para API
-- Registro y login de organizadores
-- Roles basicos: Organizador, PlatformAdmin
-- Seed del primer organizador y admin
-- Autorizacion basada en claims (`organizador_id`)
-- Integracion con query filters de multi-tenancy
+- JWT Bearer tokens para API (1h, claims `sub`/`email`/`role`/`organizador_id`, ClockSkew 0)
+- Registro y login de organizadores (atomico, lockout 5/15m, rate-limit 10/5 por IP, `OnTokenValidated`)
+- Roles: Organizador, PlatformAdmin
+- Seed idempotente del primer organizador y admin (`SEED_*` obligatorias)
+- Autorizacion basada en claims (`organizador_id` via `CurrentOrganizadorAccessor` + `IHttpContextAccessor`)
+- Integracion con query filters de multi-tenancy (deny-by-default)
+- Hardening: `UseForwardedHeaders`, HSTS + `nosniff`/`DENY`, `JWT_KEY` obligatoria fuera de Testing, CORS rechaza `*` en prod
 
-**Ver:** `context/auth.md` para detalles de decision
+**Ver:** `openspec/changes/archive/2026-12-06-add-auth/` y `openspec/specs/auth/spec.md`
 
 **Depende de:** mvp-foundation (necesita la estructura del proyecto y modelo de datos)
 
 ---
 
-## Change 3: participant-registration (despues de add-auth)
+## Change 3: participant-registration (siguiente)
 
-**Estado:** Pendiente de planificar
+**Estado:** Siguiente — pendiente de proponer con `/opsx-propose participant-registration`
+
+**Nota:** `add-auth` ya completado (2026-12-06), dependencia satisfecha.
 
 **Incluye:**
 - Registro de participantes por evento (sin cuenta permanente)
@@ -233,10 +236,10 @@ Este roadmap es una guia, no esta grabado en piedra. El orden puede ajustarse se
 
 Lo importante es mantener el enfoque incremental y verificar que cada change funciona antes de continuar.
 
-## Estado actual (05/12/2026)
+## Estado actual (06/12/2026)
 
-- Change `mvp-foundation`: completado y archivado.
-- Change `add-auth`: **en progreso** (tasks 1-3.3 completas, tasks 4.1-6.2 pendientes).
-- Plan de cierre disponible en [`plan/plan-add-auth-completion.md`](../plan/plan-add-auth-completion.md).
-- Repositorio publico: https://github.com/Emmanuel-Valdez/Premialive
-- **Proximo paso:** revisar el plan creado para terminar `add-auth` e iniciar la implementacion en otra sesion.
+- Change `mvp-foundation`: completado y archivado (`2026-11-15-mvp-foundation`).
+- Change `add-auth`: **completado y archivado** (`2026-12-06-add-auth`, commit `9eaf5a8`) — 21/21 tasks, 44/44 tests en verde, `VERIFICACION.txt` OK, specs sincronizados (`auth`, `data-model`, `organizer-management`, `event-management`), hardenings H1-H5 aplicados.
+- Plan/hardening de referencia: [`plan/plan-add-auth-completion.md`](../plan/plan-add-auth-completion.md) y [`plan/hardening-add-auth.md`](../plan/hardening-add-auth.md).
+- Repositorio publico: https://github.com/Emmanuel-Valdez/Premialive (master `9eaf5a8` pusheado)
+- **Proximo paso:** `/opsx-propose participant-registration` (registro por evento + `CodigoAcceso`, auth via codigo) — dependencia `add-auth` satisfecha.
