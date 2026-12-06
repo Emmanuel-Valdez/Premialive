@@ -32,6 +32,9 @@ public class EventoService : IEventoService
         }
 
         var slug = request.Slug.Trim();
+        // H4: IgnoreQueryFilters necesario para chequeo de slug unico por organizador.
+        // El query filter es por CurrentOrganizadorId; sin IgnoreQueryFilters, PlatformAdmin (claim null) no veria duplicados.
+        // Se filtra explicitamente por OrganizadorId por lo que no hay fuga de tenant.
         if (await _db.Eventos.IgnoreQueryFilters()
                 .AnyAsync(e => e.OrganizadorId == request.OrganizadorId && e.Slug == slug, ct))
         {
@@ -121,6 +124,7 @@ public class EventoService : IEventoService
         }
 
         var slug = request.Slug.Trim();
+        // H4: mismo caso que en Crear — chequeo de unicidad debe ignorar el tenant filter y filtrar explicitamente por OrganizadorId.
         if (await _db.Eventos.IgnoreQueryFilters()
                 .AnyAsync(e => e.OrganizadorId == evento.OrganizadorId && e.Slug == slug && e.Id != id, ct))
         {

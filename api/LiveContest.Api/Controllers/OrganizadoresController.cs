@@ -1,12 +1,14 @@
 using LiveContest.Core.DTOs.Organizador;
 using LiveContest.Core.Exceptions;
 using LiveContest.Core.Interfaces;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace LiveContest.Api.Controllers;
 
 [ApiController]
 [Route("api/organizadores")]
+[Authorize]
 public class OrganizadoresController : ControllerBase
 {
     private readonly IOrganizadorService _service;
@@ -16,24 +18,10 @@ public class OrganizadoresController : ControllerBase
         _service = service;
     }
 
-    [HttpPost]
-    public async Task<ActionResult<OrganizadorResponse>> Crear(
-        [FromBody] CrearOrganizadorRequest request, CancellationToken ct)
-    {
-        try
-        {
-            var creado = await _service.CrearAsync(request, ct);
-            return CreatedAtAction(nameof(ObtenerPorId), new { id = creado.Id }, creado);
-        }
-        catch (SlugDuplicadoException)
-        {
-            return Conflict(new ApiError(
-                "slug_duplicado",
-                "Ya existe un organizador con ese slug",
-                new { slug = request.Slug }));
-        }
-    }
+    // POST /api/organizadores eliminado — el registro publico es via POST /api/auth/registro.
+    // Si un cliente intenta POST obtendra 405 Method Not Allowed automaticamente (sin accion).
 
+    [Authorize(Roles = "PlatformAdmin")]
     [HttpGet]
     public async Task<ActionResult<OrganizadorListResponse>> Listar(
         [FromQuery] string? buscar,
@@ -44,6 +32,7 @@ public class OrganizadoresController : ControllerBase
         return Ok(await _service.ListarAsync(buscar, page, pageSize, ct));
     }
 
+    [Authorize(Roles = "PlatformAdmin")]
     [HttpGet("{id:int}")]
     public async Task<ActionResult<OrganizadorResponse>> ObtenerPorId(int id, CancellationToken ct)
     {
@@ -53,6 +42,7 @@ public class OrganizadoresController : ControllerBase
             : Ok(organizador);
     }
 
+    [Authorize(Roles = "PlatformAdmin")]
     [HttpPut("{id:int}")]
     public async Task<ActionResult<OrganizadorResponse>> Actualizar(
         int id, [FromBody] ActualizarOrganizadorRequest request, CancellationToken ct)
@@ -73,6 +63,7 @@ public class OrganizadoresController : ControllerBase
         }
     }
 
+    [Authorize(Roles = "PlatformAdmin")]
     [HttpDelete("{id:int}")]
     public async Task<IActionResult> Eliminar(int id, CancellationToken ct)
     {
@@ -88,5 +79,21 @@ public class OrganizadoresController : ControllerBase
                 "organizador_con_eventos",
                 "El organizador tiene eventos asociados y no puede eliminarse"));
         }
+    }
+
+    [Authorize(Roles = "PlatformAdmin")]
+    [HttpPatch("{id:int}/activo")]
+    public async Task<ActionResult<OrganizadorResponse>> CambiarActivo(
+        int id, [FromBody] CambiarActivoRequest request, CancellationToken ct)
+    {
+        if (request.Activo is null)
+        {
+            return BadRequest(new ApiError("datos_invalidos", "El campo 'activo' es requerido", new { activo = "requerido" }));
+        }
+
+        var resultado = await _service.CambiarActivoAsync(id, request.Activo.Value, ct);
+        return resultado is null
+            ? NotFound(new ApiError("no_encontrado", "Organizador no encontrado"))
+            : Ok(resultado);
     }
 }

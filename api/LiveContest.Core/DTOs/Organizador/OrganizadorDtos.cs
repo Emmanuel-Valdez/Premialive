@@ -54,3 +54,9 @@ public record OrganizadorListResponse(
     int Total,
     int Page,
     int PageSize);
+
+public record CambiarActivoRequest
+{
+    [Required(ErrorMessage = "El campo activo es requerido")]
+    public bool? Activo { get; init; }
+}

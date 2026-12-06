@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 
 namespace LiveContest.Infrastructure.Data;
 
@@ -28,6 +29,8 @@ public static class SeedData
             return;
         }
 
+        var env = services.GetService<IHostEnvironment>();
+
         await using var transaction = db.Database.IsRelational()
             ? await db.Database.BeginTransactionAsync(ct)
             : null;
@@ -35,10 +38,17 @@ public static class SeedData
         var organizadorEmail = Config(configuration, "SEED_ORGANIZADOR_EMAIL", "organizador@test.com")
             .Trim().ToLowerInvariant();
         var organizadorPassword = configuration["SEED_ORGANIZADOR_PASSWORD"];
-if (string.IsNullOrWhiteSpace(organizadorPassword))
-{
-    throw new InvalidOperationException("SEED_ORGANIZADOR_PASSWORD no esta configurada. Definirla en .env antes de iniciar.");
-}
+        if (string.IsNullOrWhiteSpace(organizadorPassword))
+        {
+            throw new InvalidOperationException("SEED_ORGANIZADOR_PASSWORD no esta configurada. Definirla en .env antes de iniciar.");
+        }
+
+        // H6: validar longitud minima en no-dev (no bloquear Development/Testing)
+        if (!string.IsNullOrEmpty(organizadorPassword) && organizadorPassword.Length < 12 && env is not null && !env.IsDevelopment())
+        {
+            throw new InvalidOperationException("SEED_ORGANIZADOR_PASSWORD debe tener al menos 12 caracteres fuera de Development.");
+        }
+
         var organizadorNombre = Config(configuration, "SEED_ORGANIZADOR_NOMBRE", "Organizador Demo");
         var organizadorSlug = Config(configuration, "SEED_ORGANIZADOR_SLUG", "demo").Trim();
 
@@ -61,10 +71,16 @@ if (string.IsNullOrWhiteSpace(organizadorPassword))
         var adminEmail = Config(configuration, "SEED_ADMIN_EMAIL", "admin@livecontest.com")
             .Trim().ToLowerInvariant();
         var adminPassword = configuration["SEED_ADMIN_PASSWORD"];
-if (string.IsNullOrWhiteSpace(adminPassword))
-{
-    throw new InvalidOperationException("SEED_ADMIN_PASSWORD no esta configurada. Definirla en .env antes de iniciar.");
-}
+        if (string.IsNullOrWhiteSpace(adminPassword))
+        {
+            throw new InvalidOperationException("SEED_ADMIN_PASSWORD no esta configurada. Definirla en .env antes de iniciar.");
+        }
+
+        if (!string.IsNullOrEmpty(adminPassword) && adminPassword.Length < 12 && env is not null && !env.IsDevelopment())
+        {
+            throw new InvalidOperationException("SEED_ADMIN_PASSWORD debe tener al menos 12 caracteres fuera de Development.");
+        }
+
         await CrearUsuarioAsync(userManager, adminEmail, adminPassword, "PlatformAdmin");
 
         if (transaction is not null)

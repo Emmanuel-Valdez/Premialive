@@ -20,19 +20,19 @@
 
 ## 4. Tenant y autorizacion
 
-- [ ] 4.1 Reemplazar el middleware de `X-Organizador-Id` por la resolucion del tenant desde el claim `organizador_id` en `CurrentOrganizadorAccessor` (via `IHttpContextAccessor`) y quitar la propiedad mutable del contrato; verificar que el header ya no otorga acceso y que el claim si filtra los datos.
-- [ ] 4.2 Proteger `EventosController` con `[Authorize]`, validar que el `organizador_id` del cuerpo coincida con el token y asegurar que el listado solo devuelve eventos propios; verificar con tests de 401, 404 cruzado y lista filtrada.
-- [ ] 4.3 Proteger `OrganizadoresController` con `PlatformAdmin`, eliminar `POST /api/organizadores` y eliminar la cuenta de Identity al borrar un organizador; verificar con tests de 403 para rol Organizador, 405 en POST, 204 en delete y cuenta eliminada.
-- [ ] 4.4 Implementar `PATCH /api/organizadores/{id}/activo` con `{ activo: bool }` solo para `PlatformAdmin`, y asegurar que todo organizador nuevo se crea activo; verificar con tests de desactivacion, reactivacion, 403 y 404.
-- [ ] 4.5 Rechazar con 401 los tokens vigentes de organizadores inactivos en el evento `OnTokenValidated` de JWT (consulta indexada por `organizador_id`); verificar con un test que un token emitido antes de desactivar deja de funcionar en la siguiente request.
+- [x] 4.1 Reemplazar el middleware de `X-Organizador-Id` por la resolucion del tenant desde el claim `organizador_id` en `CurrentOrganizadorAccessor` (via `IHttpContextAccessor`) y quitar la propiedad mutable del contrato; verificar que el header ya no otorga acceso y que el claim si filtra los datos.
+- [x] 4.2 Proteger `EventosController` con `[Authorize]`, validar que el `organizador_id` del cuerpo coincida con el token y asegurar que el listado solo devuelve eventos propios; verificar con tests de 401, 404 cruzado y lista filtrada.
+- [x] 4.3 Proteger `OrganizadoresController` con `PlatformAdmin`, eliminar `POST /api/organizadores` y eliminar la cuenta de Identity al borrar un organizador; verificar con tests de 403 para rol Organizador, 405 en POST, 204 en delete y cuenta eliminada.
+- [x] 4.4 Implementar `PATCH /api/organizadores/{id}/activo` con `{ activo: bool }` solo para `PlatformAdmin`, y asegurar que todo organizador nuevo se crea activo; verificar con tests de desactivacion, reactivacion, 403 y 404.
+- [x] 4.5 Rechazar con 401 los tokens vigentes de organizadores inactivos en el evento `OnTokenValidated` de JWT (consulta indexada por `organizador_id`); verificar con un test que un token emitido antes de desactivar deja de funcionar en la siguiente request.
 
 ## 5. Tests
 
-- [ ] 5.1 Actualizar `LiveContestFactory` con configuracion JWT de test y `TestData` para registrar un organizador, hacer login y devolver un cliente autenticado; verificar que `dotnet test api/LiveContest.sln` compila y los helpers se usan en todos los tests.
-- [ ] 5.2 Agregar `AuthApiTests` cubriendo registro, login, `/me`, token invalido/expirado, lockout, rate limiting, organizador inactivo y seed; verificar que los tests nuevos pasan con `dotnet test`.
-- [ ] 5.3 Actualizar `OrganizadoresApiTests`, `EventosApiTests`, `MultiTenancyTests` y `FlujoCompletoTests` para usar JWT en lugar del header; verificar que toda la suite pasa con `dotnet test api/LiveContest.sln`.
+- [x] 5.1 Actualizar `LiveContestFactory` con configuracion JWT de test y `TestData` para registrar un organizador, hacer login y devolver un cliente autenticado; verificar que `dotnet test api/LiveContest.sln` compila y los helpers se usan en todos los tests.
+- [x] 5.2 Agregar `AuthApiTests` cubriendo registro, login, `/me`, token invalido/expirado, lockout, rate limiting, organizador inactivo y seed; verificar que los tests nuevos pasan con `dotnet test`.
+- [x] 5.3 Actualizar `OrganizadoresApiTests`, `EventosApiTests`, `MultiTenancyTests` y `FlujoCompletoTests` para usar JWT en lugar del header; verificar que toda la suite pasa con `dotnet test api/LiveContest.sln`.
 
 ## 6. Configuracion y cierre
 
-- [ ] 6.1 Documentar y agregar `JWT_KEY`, `JWT_ISSUER`, `JWT_AUDIENCE`, `RATE_LIMIT_LOGIN`, `RATE_LIMIT_REGISTRO` y `SEED_*` en `.env.example`, `docker-compose.yml` y `README.md`; verificar que `docker compose config` resuelve las variables y que la API arranca con ellas.
-- [ ] 6.2 Verificacion final: `dotnet build api/LiveContest.sln`, `dotnet test api/LiveContest.sln` y arranque de la API contra una base limpia aplicando la migracion `AddAuth`; verificar manualmente 429 al exceder login, 401 con usuario inactivo y login normal de un organizador activo.
+- [x] 6.1 Documentar y agregar `JWT_KEY`, `JWT_ISSUER`, `JWT_AUDIENCE`, `RATE_LIMIT_LOGIN`, `RATE_LIMIT_REGISTRO` y `SEED_*` en `.env.example`, `docker-compose.yml` y `README.md`; verificar que `docker compose config` resuelve las variables y que la API arranca con ellas.
+- [x] 6.2 Verificacion final: `dotnet build api/LiveContest.sln`, `dotnet test api/LiveContest.sln` y arranque de la API contra una base limpia aplicando la migracion `AddAuth`; verificar manualmente 429 al exceder login, 401 con usuario inactivo y login normal de un organizador activo.

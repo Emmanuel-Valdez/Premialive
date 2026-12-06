@@ -9,4 +9,5 @@ public interface IOrganizadorService
     Task<OrganizadorListResponse> ListarAsync(string? buscar, int page, int pageSize, CancellationToken ct = default);
     Task<OrganizadorResponse?> ActualizarAsync(int id, ActualizarOrganizadorRequest request, CancellationToken ct = default);
     Task<bool> EliminarAsync(int id, CancellationToken ct = default);
+    Task<OrganizadorResponse?> CambiarActivoAsync(int id, bool activo, CancellationToken ct = default);
 }

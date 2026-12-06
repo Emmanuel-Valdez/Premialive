@@ -1,4 +1,5 @@
 using LiveContest.Infrastructure.Services;
+using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 
@@ -16,6 +17,6 @@ public class ApplicationDbContextFactory : IDesignTimeDbContextFactory<Applicati
             .UseNpgsql(connectionString)
             .Options;
 
-        return new ApplicationDbContext(options, new CurrentOrganizadorAccessor());
+        return new ApplicationDbContext(options, new CurrentOrganizadorAccessor(new HttpContextAccessor()));
     }
 }

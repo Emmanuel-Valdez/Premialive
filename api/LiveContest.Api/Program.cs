@@ -10,6 +10,7 @@ using LiveContest.Infrastructure.Data;
 using LiveContest.Infrastructure.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -23,7 +24,7 @@ var connectionString = builder.Configuration.GetConnectionString("DefaultConnect
 var jwtKey = builder.Configuration["JWT_KEY"];
 if (string.IsNullOrWhiteSpace(jwtKey))
 {
-    if (builder.Environment.IsDevelopment() || builder.Environment.IsEnvironment("Testing"))
+    if (builder.Environment.IsEnvironment("Testing"))
     {
         jwtKey = "dev-only-livecontest-jwt-key-change-me";
     }
@@ -45,12 +46,12 @@ var jwtAudience = builder.Configuration["JWT_AUDIENCE"] ?? "LiveContest";
 var loginLimit = LeerLimite(builder.Configuration["RATE_LIMIT_LOGIN"], 10);
 var registroLimit = LeerLimite(builder.Configuration["RATE_LIMIT_REGISTRO"], 5);
 
+builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentOrganizadorAccessor, CurrentOrganizadorAccessor>();
 
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
     options.UseNpgsql(connectionString));
 
-builder.Services.AddHttpContextAccessor();
 builder.Services
     .AddIdentityCore<IdentityUser>(options =>
     {
@@ -83,6 +84,30 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             ValidateLifetime = true,
             ClockSkew = TimeSpan.Zero,
             RoleClaimType = "role"
+        };
+        options.Events = new JwtBearerEvents
+        {
+            OnTokenValidated = async context =>
+            {
+                var organizadorIdClaim = context.Principal?.FindFirst("organizador_id")?.Value;
+                if (organizadorIdClaim == null)
+                {
+                    return;
+                }
+
+                if (!int.TryParse(organizadorIdClaim, out var organizadorId))
+                {
+                    return;
+                }
+
+                using var scope = context.HttpContext.RequestServices.CreateScope();
+                var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+                var org = await db.Organizadores.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(o => o.Id == organizadorId);
+                if (org == null || !org.Activo)
+                {
+                    context.Fail("Organizador inactivo");
+                }
+            }
         };
     });
 builder.Services.AddAuthorization();
@@ -122,11 +147,22 @@ builder.Services.AddRateLimiter(options =>
     };
 });
 
+builder.Services.Configure<ForwardedHeadersOptions>(o =>
+{
+    o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    o.KnownNetworks.Clear();
+    o.KnownProxies.Clear();
+});
+
 builder.Services.AddScoped<IOrganizadorService, OrganizadorService>();
 builder.Services.AddScoped<IEventoService, EventoService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 
 var frontendUrl = builder.Configuration["FRONTEND_URL"] ?? "http://localhost:3000";
+if (frontendUrl == "*" && !builder.Environment.IsDevelopment())
+{
+    throw new InvalidOperationException("FRONTEND_URL no puede ser \"*\" en produccion.");
+}
 builder.Services.AddCors(options =>
     options.AddDefaultPolicy(policy =>
         policy.WithOrigins(frontendUrl)
@@ -175,24 +211,24 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi();
 }
 
+app.UseForwardedHeaders();
+if (!app.Environment.IsDevelopment())
+{
+    app.UseHsts();
+}
+app.Use(async (ctx, next) =>
+{
+    ctx.Response.Headers["X-Content-Type-Options"] = "nosniff";
+    ctx.Response.Headers["X-Frame-Options"] = "DENY";
+    ctx.Response.Headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
+    await next();
+});
+
 app.UseHttpsRedirection();
 app.UseRouting();
 app.UseCors();
 app.UseRateLimiter();
 app.UseAuthentication();
-
-// ponytail: tenant context via header until real auth lands.
-app.Use(async (context, next) =>
-{
-    if (int.TryParse(context.Request.Headers["X-Organizador-Id"], out var organizadorId))
-    {
-        context.RequestServices.GetRequiredService<ICurrentOrganizadorAccessor>().OrganizadorId =
-            organizadorId;
-    }
-
-    await next();
-});
-
 app.UseAuthorization();
 
 app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false });

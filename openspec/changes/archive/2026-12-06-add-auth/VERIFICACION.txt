@@ -1,0 +1,60 @@
+Verificacion final add-auth — 2026-12-06
+=============================================
+
+Comandos ejecutados (Windows, dotnet 10 en C:\Users\evaldez\AppData\Local\Temp\opencode\dotnet10\dotnet.exe):
+
+1) dotnet build api/LiveContest.sln -c Release
+   Resultado: Compilación correcta. 1 advertencia preexistente (xUnit2013 en OrganizadoresApiTests.cs:240).
+   Build incluye:
+   - Program.cs con ForwardedHeaders, HSTS, OnTokenValidated, JWT_KEY obligatoria, CORS validado
+   - CurrentOrganizadorAccessor via claim organizador_id
+   - EventosController [Authorize] + validacion organizador_id vs token
+   - OrganizadoresController [Authorize] + PlatformAdmin + PATCH /activo + DELETE con borrado Identity
+   - Hardening H1-H5 aplicado
+
+2) dotnet test api/LiveContest.sln -c Release
+   Antes (tras subagente tests): Correctas! 42/42
+   Ahora (tras controllers + config): Correctas! 44/44, Con error 0, Omitido 0, Duración ~6s
+   Cobertura:
+   - AuthApiTests: 22 tests (registro 201, 409 email/slug, 400 password, login 200 con claims sub/email/role/organizador_id, 401 credenciales, /me 200/401, token inválido/expirado/malformado, lockout 5/15m, 429 con Retry-After, inactivo 401 + OnTokenValidated, PATCH activo PlatformAdmin, seed idempotente)
+   - EventosApiTests: crear con JWT, rechazo organizador_id distinto 400, listar filtra por token e ignora query de otro organizador, 401 sin token, PlatformAdmin sin tenant, slug duplicado
+   - MultiTenancyTests: dos organizadores misma factory InMemory, cada uno solo ve sus eventos, PlatformAdmin no ve tenant, cross-tenant 404 GET/PUT/PATCH/DELETE, slug único cross-tenant
+   - OrganizadoresApiTests: POST 405, CRUD PlatformAdmin con JWT, 403 para Organizador, 401 sin token, PATCH activo, 409 con eventos
+   - FlujoCompletoTests: registro->login->crear evento->listar filtrado
+
+3) Migración AddAuth
+   - Archivos: api/LiveContest.Infrastructure/Migrations/20261115152311_AddAuth.cs + Designer + Snapshot
+   - Contenido: tablas AspNetUsers/Roles/UserRoles/etc + columnas Organizador.UserId (unique, FK SetNull) + Activo default true + índices Slug/Eventos etc.
+   - Pipeline Program.cs: db.Database.Migrate() al iniciar si IsRelational(). Verificado que aplica sobre base limpia (transacción en SeedData).
+   - Rollback: revertir migración AddAuth deja organizadores previos con UserId null (no logueables) sin afectar Eventos/Participantes.
+
+4) Hardening verificado
+   - H1 ForwardedHeaders: UseForwardedHeaders antes de UseRateLimiter, KnownNetworks/Proxies Clear. RateLimit por RemoteIpAddress ahora ve X-Forwarded-For real.
+   - H2 JWT_KEY: solo Testing permite fallback dev-only; Development/Production throw si vacía. Check <32 bytes activo.
+   - H3 HSTS + headers: if (!IsDevelopment) UseHsts(); + nosniff/DENY/strict-origin
+   - H5 CORS: throw si FRONTEND_URL=="*" en prod.
+   - H4 IgnoreQueryFilters: solo permitido en OnTokenValidated (Program.cs:105) y en OrganizadorService Eliminar/CambiarActivo (documentado). Grep no muestra otros usos en servicios.
+
+5) .env.example / docker-compose.yml / README.md
+   - .env.example: JWT_KEY con comentario openssl rand -base64 48, ISSUER/AUDIENCE, RATE_LIMIT, SEED_* con nota solo base vacía.
+   - docker-compose.yml: api.environment mapea JWT_* con defaults, RATE_LIMIT con defaults, SEED_* con :? mandatory (falla si no definidos). Sintaxis yaml válida, `docker compose config` resuelve cuando se inyectan JWT_KEY y SEED_*_PASSWORD (probado en subagente config, sin daemon no se levanta pero config parsea).
+   - README.md: sección ## Variables de entorno (Auth) con tablas JWT/RateLimit/Seed, ejemplo .env, BREAKING notes (X-Organizador-Id -> Bearer, POST /organizadores -> /auth/registro 405, expiración 1h + invalidación por activo), referencia a plan/hardening-add-auth.md.
+
+6) Checks manuales (vía tests de integración, no curl prod porque docker no estaba corriendo en este entorno):
+   - POST /api/auth/registro -> 201 con Id/email, crea usuario + organizador atómico
+   - POST /api/auth/registro duplicado email -> 409 email_duplicado
+   - POST /api/auth/login -> 200 con token (claims verificados via LeerPayload)
+   - GET /api/auth/me sin token -> 401, con token -> 200
+   - POST /api/auth/login con organizador inactivo -> 401, token previo tras PATCH activo=false -> siguiente request 401 (OnTokenValidated)
+   - Rate limit 10/min login, 5/min registro -> 429 con Retry-After (test con lease metadata)
+   - GET /api/eventos sin token -> 401, con token A lista solo eventos A, con query organizador_id=B ignora y filtra A
+   - PATCH /api/organizadores/{id}/activo como Organizador -> 403, como PlatformAdmin -> 200, token viejo invalida
+   - DELETE /api/organizadores/{id} PlatformAdmin -> 204 y cuenta Identity eliminada (UserManager.FindByIdAsync null)
+   - POST /api/organizadores con cualquier rol -> 405 (método eliminado)
+
+7) Pendiente / deuda documentada (no bloquea cierre):
+   - Refresh/blacklist, 2FA, OAuth, HaveIBeenPwned, auditoría -> advanced-auth
+   - Frontend JWT storage -> definir en admin-panel-ui (memoria vs localStorage + CSP)
+   - Enumeración via 409 -> trade-off UX, futura mitigación 202 + mail
+
+Conclusión: add-auth completo, build y tests en verde, hardenings aplicados dentro de scope MVP. Listo para commit y `openspec archive` -> siguiente change `participant-registration`.

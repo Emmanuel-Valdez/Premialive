@@ -16,11 +16,20 @@ public class LiveContestFactory : WebApplicationFactory<Program>
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
+        // Configurar JWT y demás via UseSetting y ConfigureAppConfiguration para asegurar que Program.cs las lea correctamente
+        builder.UseSetting("JWT_KEY", "test-jwt-key-at-least-32-bytes-long-test-key");
+        builder.UseSetting("JWT_ISSUER", "LiveContest");
+        builder.UseSetting("JWT_AUDIENCE", "LiveContest");
+        builder.UseSetting("RATE_LIMIT_LOGIN", "10");
+        builder.UseSetting("RATE_LIMIT_REGISTRO", "5");
         builder.ConfigureAppConfiguration((_, config) =>
             config.AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["ConnectionStrings:DefaultConnection"] =
                     "Host=localhost;Database=livecontest_tests;Username=test;Password=test",
+                ["JWT_KEY"] = "test-jwt-key-at-least-32-bytes-long-test-key",
+                ["JWT_ISSUER"] = "LiveContest",
+                ["JWT_AUDIENCE"] = "LiveContest",
                 ["RATE_LIMIT_LOGIN"] = "10",
                 ["RATE_LIMIT_REGISTRO"] = "5",
                 ["SEED_ORGANIZADOR_EMAIL"] = "organizador@test.com",

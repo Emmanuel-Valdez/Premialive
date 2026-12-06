@@ -32,6 +32,67 @@ Servicios:
 | MinIO API | http://localhost:9000     |
 | MinIO consola | http://localhost:9001 |
 
+## Variables de entorno (Auth)
+
+Todas las variables se definen en `.env` (copiar desde `.env.example`) y son consumidas por `docker-compose.yml` → `api.environment`. La API valida al arrancar que `JWT_KEY` tenga **>=32 bytes** y que los passwords de seed esten definidos.
+
+### JWT
+
+| Variable | Default (compose) | Descripcion |
+|----------|-------------------|-------------|
+| `JWT_KEY` | *(sin default, obligatorio)* | Clave HS256 para firmar/validar JWT. Generar con `openssl rand -base64 48`. Debe tener >=32 bytes UTF-8; si falta o es corta la API lanza `InvalidOperationException` y no arranca (solo `Testing` inyecta clave propia). Ejemplo: `JWT_KEY=$(openssl rand -base64 48)` |
+| `JWT_ISSUER` | `LiveContest` (`${JWT_ISSUER:-LiveContest}`) | `iss` del token. |
+| `JWT_AUDIENCE` | `LiveContest` (`${JWT_AUDIENCE:-LiveContest}`) | `aud` del token. |
+
+Tokens expiran en **1 hora** (`exp` + `ClockSkew = 0`). Claims incluidos: `sub`, `email`, `role`, `organizador_id`.
+
+### Rate limiting
+
+| Variable | Default | Descripcion |
+|----------|---------|-------------|
+| `RATE_LIMIT_LOGIN` | `10` (`${RATE_LIMIT_LOGIN:-10}`) | Requests/min por IP para `POST /api/auth/login`. Al exceder retorna `429 Too Many Requests` con header `Retry-After`. |
+| `RATE_LIMIT_REGISTRO` | `5` (`${RATE_LIMIT_REGISTRO:-5}`) | Requests/min por IP para `POST /api/auth/registro`. |
+
+Configurables sin rebuild (leer en `Program.cs:LeerLimite`).
+
+### Seed inicial
+
+Solo se ejecutan si la base esta **vacia** (sin usuarios en `AspNetUsers`). Si ya hay usuarios, el seed no crea ni sobrescribe.
+
+| Variable | Default (compose) | Descripcion |
+|----------|-------------------|-------------|
+| `SEED_ORGANIZADOR_EMAIL` | `organizador@test.com` | Email del organizador demo. |
+| `SEED_ORGANIZADOR_PASSWORD` | *(obligatorio, `:?`)* | Password del organizador demo. Requerido; `docker compose` falla si esta vacia. Cambiar en produccion. |
+| `SEED_ORGANIZADOR_NOMBRE` | `Organizador Demo` | Nombre visible. |
+| `SEED_ORGANIZADOR_SLUG` | `demo` | Slug unico (validado). |
+| `SEED_ADMIN_EMAIL` | `admin@livecontest.com` | Email del `PlatformAdmin` seed. |
+| `SEED_ADMIN_PASSWORD` | *(obligatorio, `:?`)* | Password del admin. Requerido; falla si esta vacia. |
+
+Ejemplo `.env` (desarrollo):
+
+```env
+JWT_KEY=dev-super-secret-key-with-at-least-32-bytes!!
+JWT_ISSUER=LiveContest
+JWT_AUDIENCE=LiveContest
+RATE_LIMIT_LOGIN=10
+RATE_LIMIT_REGISTRO=5
+SEED_ORGANIZADOR_EMAIL=organizador@test.com
+SEED_ORGANIZADOR_PASSWORD=Password123!
+SEED_ORGANIZADOR_NOMBRE=Organizador Demo
+SEED_ORGANIZADOR_SLUG=demo
+SEED_ADMIN_EMAIL=admin@livecontest.com
+SEED_ADMIN_PASSWORD=AdminPass123!
+```
+
+### Cambios breaking (add-auth)
+
+- **`X-Organizador-Id` eliminado** — usar `Authorization: Bearer <JWT>`. El tenant se resuelve desde el claim `organizador_id` via `ICurrentOrganizadorAccessor` (`IHttpContextAccessor`), no desde header. Requests sin token → `401`.
+- **`POST /api/organizadores` eliminado** — retorna `405`. La unica via de alta es `POST /api/auth/registro` (crea Identity + Organizador en transaccion). `GET/PUT/DELETE /api/organizadores` requieren rol `PlatformAdmin`.
+- **Tokens expiran en 1h**; un organizador desactivado (`PATCH /api/organizadores/{id}/activo` solo `PlatformAdmin`) invalida tokens vigentes en la siguiente request — `OnTokenValidated` consulta `organizador_id` y retorna `401` si `activo=false`.
+- `GET /api/eventos` y `GET /api/auth/me` ahora requieren JWT; sin token → `401`.
+
+Ver hardening adicional (ForwardedHeaders para rate-limit detras de Nginx, HSTS, headers `X-Content-Type-Options`/`X-Frame-Options`, CORS estricto, validacion de seed) en [`plan/hardening-add-auth.md`](plan/hardening-add-auth.md).
+
 ## Desarrollo local (sin Docker)
 
 Backend:
@@ -105,7 +166,9 @@ nginx/                    # Reverse proxy config
 
 ## Seguridad en produccion
 
-Los valores por defecto de `SEED_ORGANIZADOR_PASSWORD` y `SEED_ADMIN_PASSWORD` son inseguros. En cualquier despliegue real, definir ambas variables en `.env` con passwords fuertes antes de arrancar la API. La API falla al iniciar si no estan definidas.
+Los valores por defecto de `SEED_ORGANIZADOR_PASSWORD` y `SEED_ADMIN_PASSWORD` son inseguros. En cualquier despliegue real, definir ambas variables en `.env` con passwords fuertes antes de arrancar la API. La API falla al iniciar si no estan definidas (`:?` en `docker-compose.yml`).
+
+`JWT_KEY` debe generarse con `openssl rand -base64 48` y tener **>=32 bytes**; si falta o es corta la API no arranca en dev/prod. `JWT_ISSUER`/`JWT_AUDIENCE` tienen default `LiveContest` pero se recomienda explicitarlos. Ver seccion [Variables de entorno (Auth)](#variables-de-entorno-auth) y [`plan/hardening-add-auth.md`](plan/hardening-add-auth.md) para HSTS, `ForwardedHeaders` y CORS.
 
 ## Proximo paso
 

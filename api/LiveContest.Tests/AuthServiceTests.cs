@@ -203,10 +203,11 @@ public class AuthServiceTests
         var services = new ServiceCollection();
         var dbName = $"auth-tests-{Guid.NewGuid()}";
         services.AddSingleton<IConfiguration>(config);
-        services.AddSingleton<ICurrentOrganizadorAccessor>(new CurrentOrganizadorAccessor());
+        services.AddHttpContextAccessor();
+        services.AddSingleton<ICurrentOrganizadorAccessor>(new CurrentOrganizadorAccessor(
+            new Microsoft.AspNetCore.Http.HttpContextAccessor()));
         services.AddDbContext<ApplicationDbContext>(options =>
             options.UseInMemoryDatabase(dbName));
-        services.AddHttpContextAccessor();
         services.AddIdentityCore<IdentityUser>(options =>
             {
                 options.Password.RequiredLength = 8;

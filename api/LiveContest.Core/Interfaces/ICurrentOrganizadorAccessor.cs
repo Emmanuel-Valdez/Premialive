@@ -2,5 +2,5 @@ namespace LiveContest.Core.Interfaces;
 
 public interface ICurrentOrganizadorAccessor
 {
-    int? OrganizadorId { get; set; }
+    int? OrganizadorId { get; }
 }
