@@ -12,6 +12,11 @@ public class Participante
     public bool ConsentimientoComercial { get; set; }
     public string CodigoAcceso { get; set; } = string.Empty;
     public DateTime CreatedAt { get; set; }
+    public string? BasesVersion { get; set; }
+    public string? ConsentimientoVersion { get; set; }
+    public DateTime? ConsentimientoFecha { get; set; }
+    public string? IpOrigen { get; set; }
+    public string? UserAgent { get; set; }
 
     public Evento Evento { get; set; } = null!;
     public ICollection<Respuesta> Respuestas { get; set; } = new List<Respuesta>();

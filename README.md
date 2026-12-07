@@ -52,8 +52,33 @@ Tokens expiran en **1 hora** (`exp` + `ClockSkew = 0`). Claims incluidos: `sub`,
 |----------|---------|-------------|
 | `RATE_LIMIT_LOGIN` | `10` (`${RATE_LIMIT_LOGIN:-10}`) | Requests/min por IP para `POST /api/auth/login`. Al exceder retorna `429 Too Many Requests` con header `Retry-After`. |
 | `RATE_LIMIT_REGISTRO` | `5` (`${RATE_LIMIT_REGISTRO:-5}`) | Requests/min por IP para `POST /api/auth/registro`. |
+| `RATE_LIMIT_PARTICIPANT_REGISTRO` | `20` (`${RATE_LIMIT_PARTICIPANT_REGISTRO:-20}`) | Requests/min por IP para `POST /api/eventos/{eventoId}/participantes/registro` (registro público de participantes). Al exceder retorna `429` con `Retry-After`. Coexiste con los limiters de `login`/`registro` organizador sin interferir. |
 
 Configurables sin rebuild (leer en `Program.cs:LeerLimite`).
+
+### Registro de participantes
+
+El funnel `registro → código → sala de espera` habilita inscripciones públicas por evento sin cuenta permanente (Ley 25.326). Ver `context/participants.md`, `openspec/specs/participant-management/spec.md` y `openspec/changes/participant-registration/design.md`.
+
+**Endpoints**
+
+| Método | Ruta | Auth | Descripción |
+|--------|------|------|-------------|
+| `POST` | `/api/eventos/{eventoId}/participantes/registro` | `AllowAnonymous` + `RateLimit ParticipanteRegistro` (20/min por IP, `RATE_LIMIT_PARTICIPANT_REGISTRO`) | Crea participante, hereda `organizador_id` del evento, genera `CodigoAcceso` (32 chars base64url 192 bits, IR úu único). Retorna `201` con `id`, `evento_id`, `codigo_acceso`, `created_at`. `400` si `bases_aceptadas=false` o email inválido; `404` si evento no existe; `409 email_duplicado` si `evento_id+email` ya existe (no crea duplicado); `409 evento_no_disponible_para_registro` si estado es `en_vivo/finalizado/archivado/cancelado` (abierto solo en `borrador/programado/en_preparacion`, ver `context/contest.md`). Registra `bases_version`, `consentimiento_comercial/version`, `consentimiento_fecha=now`, `ip_origen`, `user_agent`. |
+| `GET` | `/api/participantes/me` | `ParticipantCode` (`X-Participant-Code` header o `?codigo=` query) | Retorna datos propios (`id`, `evento_id`, `nombre`, `email`, `telefono`, `bases_aceptadas`, `bases_version`, `consentimiento_comercial`, `consentimiento_version`, `codigo_acceso`, `created_at`). `401 codigo_requerido` sin código, `401 codigo_invalido` si no existe. Resuelto por `ParticipantCodeAuthenticationHandler` (`IgnoreQueryFilters`, índice único). |
+| `PUT` | `/api/participantes/me` | `ParticipantCode` | Actualiza `nombre`/`telefono`/`consentimiento_comercial` (`email` inmutable). Registra `consentimiento_fecha=now` e `ip_origen`. `401` sin código. |
+| `GET` | `/api/eventos/{eventoId}/participantes` | `JWT Bearer` (`Organizador` propietario o `PlatformAdmin`) | Lista paginada (`page`/`pageSize` default 20, `buscar` por nombre/email case-ins, `?consentimiento_comercial=true/false`). No expone `codigo_acceso` en listado. Valida `evento.OrganizadorId == claim` o `PlatformAdmin` (usa `IgnoreQueryFilters` para transversal); cross-tenant → `404` (no `403` para no revelar existencia); sin JWT → `401`. |
+
+**CodigoAcceso**
+
+- Token opaco 32 chars base64url de 24 bytes (`RandomNumberGenerator.GetBytes(24)`, 192 bits) + fallback GUID, no secuencial, índice único `IX_Participantes_CodigoAcceso`. Generado en `ParticipanteService` con reintento ante colisión por índice único y verificación previa.
+- Autenticación dual coexistente en `Program.cs`: `AddAuthentication(JwtBearer).AddJwtBearer().AddScheme<ParticipantCode>` — `JWT` para organizadores y código para participantes sin mezclar claims ni interferir con `CurrentOrganizadorAccessor` (`HasQueryFilter OrganizadorId == CurrentOrganizadorId`). `UseForwardedHeaders` antes de `UseRateLimiter` para IP real detrás de Nginx.
+
+**Consentimientos y anti-duplicación**
+
+- Dos consentimientos independientes: `bases_aceptadas` obligatorio (`[Required][Range(true)]` → `400` si `false`) + `bases_version`; `consentimiento_comercial` opcional + `consentimiento_version`, `consentimiento_fecha`, `ip_origen`, `user_agent` para auditoría 25.326. Persistidos en `Participantes` (migración `20261207052705_AddParticipantRegistration`: `BasesVersion`, `ConsentimientoVersion`, `ConsentimientoFecha`, `IpOrigen`, `UserAgent`). Índice único `EventoId+Email` impide duplicados; `409` con `{ evento_id, email }` sin exponer código ajeno; mismo email en eventos distintos permite duplicado con distinto código.
+
+Ver hardening (ForwardedHeaders, HSTS, CORS) en [`plan/hardening-add-auth.md`](plan/hardening-add-auth.md) y decisiones en `context/participants.md`.
 
 ### Seed inicial
 
@@ -76,6 +101,7 @@ JWT_ISSUER=LiveContest
 JWT_AUDIENCE=LiveContest
 RATE_LIMIT_LOGIN=10
 RATE_LIMIT_REGISTRO=5
+RATE_LIMIT_PARTICIPANT_REGISTRO=20
 SEED_ORGANIZADOR_EMAIL=organizador@test.com
 SEED_ORGANIZADOR_PASSWORD=Password123!
 SEED_ORGANIZADOR_NOMBRE=Organizador Demo
@@ -172,8 +198,10 @@ Los valores por defecto de `SEED_ORGANIZADOR_PASSWORD` y `SEED_ADMIN_PASSWORD` s
 
 ## Proximo paso
 
-El change `add-auth` esta en progreso (tasks 1-3.3 completas, tasks 4.1-6.2 pendientes). Para terminarlo:
+El change `participant-registration` está en progreso (tasks 1-4.1 completas, tasks 5-6 pendientes). `add-auth` ya está cerrado (JWT, rate limiting y seed). Para terminar `participant-registration`:
 
-1. Revisar el plan detallado en [`plan/plan-add-auth-completion.md`](plan/plan-add-auth-completion.md).
-2. En otra sesion, implementar las tasks 4.1-6.2 siguiendo ese plan.
-3. Una vez cerrado `add-auth` (build + tests + verificacion manual), pasar al siguiente change del roadmap: `participant-registration`.
+1. Implementar tasks 5.1-5.3 (tests de integración `ParticipantesApiTests`, `MultiTenancy` y `FlujoCompleto` con `LiveContestFactory` + `X-Participant-Code`).
+2. Verificación final 6.1: `dotnet build` + `dotnet test` + `docker compose config` (resuelve `RATE_LIMIT_PARTICIPANT_REGISTRO`) + smoke manual (registro 201/409, `GET /me` 200/401 por header y query, `PUT /me`, listar `200` propietario vs `404` cross-tenant, `409` en `en_vivo`).
+3. Una vez cerrado `participant-registration`, continuar con el siguiente change del roadmap (`question-bank` → `catalog-and-favorites` → `contest-realtime`).
+
+Ver plan del change en `openspec/changes/participant-registration/` (`proposal.md`, `design.md`, `tasks.md`).

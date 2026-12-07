@@ -137,4 +137,77 @@ internal static class TestAuthHelper
         };
         return new Microsoft.IdentityModel.JsonWebTokens.JsonWebTokenHandler().CreateToken(descriptor);
     }
+
+    // --- Helpers de participante ---
+
+    public static async Task<(string CodigoAcceso, int Id, System.Text.Json.JsonElement Raw)> RegistrarParticipanteAsync(
+        HttpClient client, int eventoId, string? email = null, string? nombre = null,
+        bool basesAceptadas = true, string? basesVersion = "v1",
+        bool consentimientoComercial = false, string? consentimientoVersion = null,
+        string? telefono = null)
+    {
+        email ??= $"part-{Guid.NewGuid():N}"[..8] + "@test.local";
+        nombre ??= $"Participante {email[..4]}";
+        var payload = new
+        {
+            nombre,
+            email,
+            telefono,
+            basesAceptadas,
+            basesVersion,
+            consentimientoComercial,
+            consentimientoVersion
+        };
+        var response = await client.PostAsJsonAsync($"/api/eventos/{eventoId}/participantes/registro", payload);
+        var body = await response.Content.ReadAsStringAsync();
+        if (!response.IsSuccessStatusCode)
+        {
+            throw new InvalidOperationException($"Registro participante fallido {email} evento {eventoId}: {(int)response.StatusCode} {body}");
+        }
+        var json = System.Text.Json.JsonDocument.Parse(body).RootElement.Clone();
+        // API retorna snake_case: codigo_acceso / id
+        string codigo = "";
+        if (json.TryGetProperty("codigoAcceso", out var ca) || json.TryGetProperty("codigo_acceso", out ca))
+        {
+            codigo = ca.GetString() ?? "";
+        }
+        int id = 0;
+        if (json.TryGetProperty("id", out var idEl))
+        {
+            id = idEl.GetInt32();
+        }
+        return (codigo, id, json);
+    }
+
+    public static HttpClient CrearClienteParticipante(LiveContestFactory factory, string codigo)
+    {
+        var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Add(LiveContest.Api.Auth.ParticipantCodeAuthenticationDefaults.HeaderName, codigo);
+        return client;
+    }
+
+    public static HttpClient CrearClienteParticipante(HttpClient client, string codigo)
+    {
+        client.DefaultRequestHeaders.Remove(LiveContest.Api.Auth.ParticipantCodeAuthenticationDefaults.HeaderName);
+        client.DefaultRequestHeaders.Add(LiveContest.Api.Auth.ParticipantCodeAuthenticationDefaults.HeaderName, codigo);
+        return client;
+    }
+
+    public static async Task<System.Text.Json.JsonElement> ListarParticipantesComoOrganizadorAsync(
+        HttpClient authClient, int eventoId, string? buscar = null, bool? consentimientoComercial = null,
+        int page = 1, int pageSize = 20)
+    {
+        var url = $"/api/eventos/{eventoId}/participantes?page={page}&pageSize={pageSize}";
+        if (!string.IsNullOrWhiteSpace(buscar))
+        {
+            url += $"&buscar={Uri.EscapeDataString(buscar)}";
+        }
+        if (consentimientoComercial.HasValue)
+        {
+            url += $"&consentimiento_comercial={consentimientoComercial.Value.ToString().ToLowerInvariant()}";
+        }
+        var resp = await authClient.GetAsync(url);
+        resp.EnsureSuccessStatusCode();
+        return await TestData.ReadJson(resp);
+    }
 }

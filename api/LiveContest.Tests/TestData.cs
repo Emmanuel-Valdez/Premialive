@@ -40,6 +40,31 @@ internal static class TestData
     public static Task<(HttpClient Client, int OrganizadorId, string Email, string Slug)> RegistrarYLoginAsync(HttpClient client, string? slug = null, string? email = null, string? password = null)
         => TestAuthHelper.RegistrarYLoginAsync(client, slug, email, password);
 
+    // Helpers de participante - delegan a TestAuthHelper (usados por ParticipantesApiTests y FlujoCompleto)
+    public static Task<(string CodigoAcceso, int Id, JsonElement Raw)> RegistrarParticipanteAsync(HttpClient client, int eventoId, string? email = null, string? nombre = null, bool basesAceptadas = true, string? basesVersion = "v1", bool consentimientoComercial = false, string? consentimientoVersion = null, string? telefono = null)
+        => TestAuthHelper.RegistrarParticipanteAsync(client, eventoId, email, nombre, basesAceptadas, basesVersion, consentimientoComercial, consentimientoVersion, telefono);
+
+    public static HttpClient CrearClienteParticipante(LiveContestFactory factory, string codigo)
+        => TestAuthHelper.CrearClienteParticipante(factory, codigo);
+
+    public static HttpClient CrearClienteParticipante(HttpClient client, string codigo)
+        => TestAuthHelper.CrearClienteParticipante(client, codigo);
+
+    public static Task<JsonElement> ListarParticipantesComoOrganizadorAsync(HttpClient authClient, int eventoId, string? buscar = null, bool? consentimientoComercial = null, int page = 1, int pageSize = 20)
+        => TestAuthHelper.ListarParticipantesComoOrganizadorAsync(authClient, eventoId, buscar, consentimientoComercial, page, pageSize);
+
+    public static object EventoCercano(int organizadorId, string slug, int minutosDesdeAhora = 20) => new
+    {
+        organizadorId,
+        nombre = $"Concurso {slug}",
+        slug,
+        fechaHora = DateTime.UtcNow.AddMinutes(minutosDesdeAhora),
+        duracionSegundos = 600,
+        cantidadPreguntas = 15,
+        consueloHabilitado = false,
+        consueloMinRespuestas = 0
+    };
+
     public static object Evento(int organizadorId, string slug) => new
     {
         organizadorId,

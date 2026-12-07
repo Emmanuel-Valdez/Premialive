@@ -78,3 +78,51 @@ public class TransicionInvalidaException : Exception
     {
     }
 }
+
+public class EventoNoEncontradoException : Exception
+{
+    public EventoNoEncontradoException(int eventoId)
+        : base($"Evento {eventoId} no encontrado.")
+    {
+        EventoId = eventoId;
+    }
+
+    public int EventoId { get; }
+}
+
+public class EventoNoDisponibleParaRegistroException : Exception
+{
+    public EventoNoDisponibleParaRegistroException(int eventoId, EstadoEvento estado)
+        : base($"El evento {eventoId} no admite registro en estado '{estado}'.")
+    {
+        EventoId = eventoId;
+        Estado = estado;
+    }
+
+    public int EventoId { get; }
+    public EstadoEvento Estado { get; }
+}
+
+public class ParticipanteEmailDuplicadoException : Exception
+{
+    public ParticipanteEmailDuplicadoException(int eventoId, string email)
+        : base($"Ya existe un participante con el email '{email}' en el evento {eventoId}.")
+    {
+        EventoId = eventoId;
+        Email = email;
+    }
+
+    public int EventoId { get; }
+    public string Email { get; }
+}
+
+public class ParticipanteNoEncontradoException : Exception
+{
+    public ParticipanteNoEncontradoException(string codigo)
+        : base($"Participante con codigo '{codigo}' no encontrado.")
+    {
+        Codigo = codigo;
+    }
+
+    public string Codigo { get; }
+}

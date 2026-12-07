@@ -22,6 +22,7 @@ public class LiveContestFactory : WebApplicationFactory<Program>
         builder.UseSetting("JWT_AUDIENCE", "LiveContest");
         builder.UseSetting("RATE_LIMIT_LOGIN", "10");
         builder.UseSetting("RATE_LIMIT_REGISTRO", "5");
+        builder.UseSetting("RATE_LIMIT_PARTICIPANT_REGISTRO", "20");
         builder.ConfigureAppConfiguration((_, config) =>
             config.AddInMemoryCollection(new Dictionary<string, string?>
             {
@@ -32,6 +33,7 @@ public class LiveContestFactory : WebApplicationFactory<Program>
                 ["JWT_AUDIENCE"] = "LiveContest",
                 ["RATE_LIMIT_LOGIN"] = "10",
                 ["RATE_LIMIT_REGISTRO"] = "5",
+                ["RATE_LIMIT_PARTICIPANT_REGISTRO"] = "20",
                 ["SEED_ORGANIZADOR_EMAIL"] = "organizador@test.com",
                 ["SEED_ORGANIZADOR_PASSWORD"] = "Password123!",
                 ["SEED_ORGANIZADOR_SLUG"] = "demo",

@@ -4,10 +4,12 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
 using LiveContest.Api;
+using LiveContest.Api.Auth;
 using LiveContest.Api.HealthChecks;
 using LiveContest.Core.Interfaces;
 using LiveContest.Infrastructure.Data;
 using LiveContest.Infrastructure.Services;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.HttpOverrides;
@@ -45,6 +47,7 @@ var jwtIssuer = builder.Configuration["JWT_ISSUER"] ?? "LiveContest";
 var jwtAudience = builder.Configuration["JWT_AUDIENCE"] ?? "LiveContest";
 var loginLimit = LeerLimite(builder.Configuration["RATE_LIMIT_LOGIN"], 10);
 var registroLimit = LeerLimite(builder.Configuration["RATE_LIMIT_REGISTRO"], 5);
+var participanteRegistroLimit = LeerLimite(builder.Configuration["RATE_LIMIT_PARTICIPANT_REGISTRO"], 20);
 
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentOrganizadorAccessor, CurrentOrganizadorAccessor>();
@@ -109,7 +112,12 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
                 }
             }
         };
-    });
+    })
+    // Coexistencia JWT (organizador, Bearer, Identity) + código opaco (participante, X-Participant-Code / ?codigo=)
+    // ParticipantCode es esquema secundario sin interferir con CurrentOrganizadorAccessor ni con el JWT default.
+    // Endpoints de participante usan [Authorize(AuthenticationSchemes = "ParticipantCode")]; organizadores usan JWT default.
+    .AddScheme<AuthenticationSchemeOptions, ParticipantCodeAuthenticationHandler>(
+        ParticipantCodeAuthenticationDefaults.AuthenticationScheme, null);
 builder.Services.AddAuthorization();
 
 builder.Services.AddRateLimiter(options =>
@@ -136,6 +144,16 @@ builder.Services.AddRateLimiter(options =>
                 QueueLimit = 0
             }));
 
+    options.AddPolicy(RateLimitPolicies.ParticipanteRegistro, context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            context.Connection.RemoteIpAddress?.ToString() ?? "sin-ip",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = participanteRegistroLimit,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            }));
+
     options.OnRejected = (context, _) =>
     {
         var retryAfter = context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var value)
@@ -157,6 +175,7 @@ builder.Services.Configure<ForwardedHeadersOptions>(o =>
 builder.Services.AddScoped<IOrganizadorService, OrganizadorService>();
 builder.Services.AddScoped<IEventoService, EventoService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
+builder.Services.AddScoped<IParticipanteService, ParticipanteService>();
 
 var frontendUrl = builder.Configuration["FRONTEND_URL"] ?? "http://localhost:3000";
 if (frontendUrl == "*" && !builder.Environment.IsDevelopment())

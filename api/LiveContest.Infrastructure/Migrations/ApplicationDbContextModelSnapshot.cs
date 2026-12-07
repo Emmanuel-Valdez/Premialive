@@ -244,12 +244,21 @@ namespace LiveContest.Infrastructure.Migrations
                     b.Property<bool>("AceptoByC")
                         .HasColumnType("boolean");
 
+                    b.Property<string>("BasesVersion")
+                        .HasColumnType("text");
+
                     b.Property<string>("CodigoAcceso")
                         .IsRequired()
                         .HasColumnType("text");
 
                     b.Property<bool>("ConsentimientoComercial")
                         .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("ConsentimientoFecha")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ConsentimientoVersion")
+                        .HasColumnType("text");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
@@ -261,6 +270,9 @@ namespace LiveContest.Infrastructure.Migrations
                     b.Property<int>("EventoId")
                         .HasColumnType("integer");
 
+                    b.Property<string>("IpOrigen")
+                        .HasColumnType("text");
+
                     b.Property<string>("Nombre")
                         .IsRequired()
                         .HasColumnType("text");
@@ -269,6 +281,9 @@ namespace LiveContest.Infrastructure.Migrations
                         .HasColumnType("integer");
 
                     b.Property<string>("Telefono")
+                        .HasColumnType("text");
+
+                    b.Property<string>("UserAgent")
                         .HasColumnType("text");
 
                     b.HasKey("Id");
