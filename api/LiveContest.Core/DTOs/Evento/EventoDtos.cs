@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json.Serialization;
 using LiveContest.Core.Entities;
 
 namespace LiveContest.Core.DTOs.Evento;
@@ -92,7 +93,12 @@ public record EventoResponse(
     bool ConsueloHabilitado,
     int ConsueloMinRespuestas,
     DateTime CreatedAt,
-    DateTime UpdatedAt);
+    DateTime UpdatedAt,
+    bool PreguntasCongeladas = false)
+{
+    [JsonPropertyName("preguntas_congeladas")]
+    public bool PreguntasCongeladasSnake => PreguntasCongeladas;
+}
 
 public record EventoListResponse(
     IReadOnlyList<EventoResponse> Items,

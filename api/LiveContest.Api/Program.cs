@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 using System.Threading.RateLimiting;
 using LiveContest.Api;
 using LiveContest.Api.Auth;
@@ -176,6 +177,7 @@ builder.Services.AddScoped<IOrganizadorService, OrganizadorService>();
 builder.Services.AddScoped<IEventoService, EventoService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IParticipanteService, ParticipanteService>();
+builder.Services.AddScoped<IPreguntaService, PreguntaService>();
 
 var frontendUrl = builder.Configuration["FRONTEND_URL"] ?? "http://localhost:3000";
 if (frontendUrl == "*" && !builder.Environment.IsDevelopment())
@@ -191,8 +193,60 @@ builder.Services.AddCors(options =>
 
 builder.Services.AddControllers()
     .AddJsonOptions(options =>
+    {
         options.JsonSerializerOptions.Converters.Add(
-            new JsonStringEnumConverter(JsonNamingPolicy.SnakeCaseLower)));
+            new JsonStringEnumConverter(JsonNamingPolicy.SnakeCaseLower));
+        options.JsonSerializerOptions.PropertyNameCaseInsensitive = true;
+        var defaultResolver = options.JsonSerializerOptions.TypeInfoResolver;
+        options.JsonSerializerOptions.TypeInfoResolver = new DefaultJsonTypeInfoResolver
+        {
+            Modifiers =
+            {
+                info =>
+                {
+                    if (info.Kind != JsonTypeInfoKind.Object) return;
+                    // Collect snake aliases for camel properties
+                    var aliases = new List<JsonPropertyInfo>();
+                    foreach (var prop in info.Properties)
+                    {
+                        var snake = ToSnakeCase(prop.Name);
+                        if (snake == prop.Name) continue;
+                        // Skip if already has explicit snake property (e.g., preguntas_congeladas alias)
+                        if (info.Properties.Any(p => p.Name == snake)) continue;
+                        var alias = info.CreateJsonPropertyInfo(prop.PropertyType, snake);
+                        alias.Get = prop.Get;
+                        alias.Set = prop.Set;
+                        // Ensure alias is not required and has same null handling
+                        alias.IsRequired = false;
+                        aliases.Add(alias);
+                    }
+                    foreach (var a in aliases) info.Properties.Add(a);
+                }
+            }
+        };
+        // Preserve any default resolver? The above replaces it, but we included snake alias logic.
+        // If there was a default resolver with other modifiers, we could chain, but for now this is sufficient.
+    });
+
+static string ToSnakeCase(string name)
+{
+    if (string.IsNullOrEmpty(name)) return name;
+    var sb = new StringBuilder();
+    for (int i = 0; i < name.Length; i++)
+    {
+        char c = name[i];
+        if (char.IsUpper(c))
+        {
+            if (i > 0) sb.Append('_');
+            sb.Append(char.ToLowerInvariant(c));
+        }
+        else
+        {
+            sb.Append(c);
+        }
+    }
+    return sb.ToString();
+}
 builder.Services.Configure<ApiBehaviorOptions>(options =>
 {
     options.InvalidModelStateResponseFactory = context =>

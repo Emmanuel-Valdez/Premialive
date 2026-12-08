@@ -117,6 +117,11 @@ namespace LiveContest.Infrastructure.Migrations
                     b.Property<int>("OrganizadorId")
                         .HasColumnType("integer");
 
+                    b.Property<bool>("PreguntasCongeladas")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
                     b.Property<string>("Premio")
                         .HasColumnType("text");
 
@@ -141,6 +146,46 @@ namespace LiveContest.Infrastructure.Migrations
                         .IsUnique();
 
                     b.ToTable("Eventos");
+                });
+
+            modelBuilder.Entity("LiveContest.Core.Entities.EventoPregunta", b =>
+                {
+                    b.Property<int>("EventoId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("PreguntaId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Orden")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("SnapshotCategoria")
+                        .HasColumnType("text");
+
+                    b.Property<int>("SnapshotCorrectaIdx")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("SnapshotDificultad")
+                        .HasColumnType("text");
+
+                    b.Property<string>("SnapshotEnunciado")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.PrimitiveCollection<string>("SnapshotOpciones")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.HasKey("EventoId", "PreguntaId");
+
+                    b.HasIndex("EventoId");
+
+                    b.HasIndex("PreguntaId");
+
+                    b.ToTable("EventoPreguntas");
                 });
 
             modelBuilder.Entity("LiveContest.Core.Entities.Favorito", b =>
@@ -313,6 +358,9 @@ namespace LiveContest.Infrastructure.Migrations
                     b.Property<int>("CorrectaIdx")
                         .HasColumnType("integer");
 
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("Dificultad")
                         .HasColumnType("text");
 
@@ -323,11 +371,15 @@ namespace LiveContest.Infrastructure.Migrations
                     b.Property<string>("Estado")
                         .HasColumnType("text");
 
-                    b.Property<int>("EventoId")
+                    b.Property<int?>("EventoId")
                         .HasColumnType("integer");
 
                     b.Property<string>("Explicacion")
                         .HasColumnType("text");
+
+                    b.Property<string>("ImagenUrl")
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)");
 
                     b.PrimitiveCollection<List<string>>("Opciones")
                         .IsRequired()
@@ -336,7 +388,16 @@ namespace LiveContest.Infrastructure.Migrations
                     b.Property<int>("OrganizadorId")
                         .HasColumnType("integer");
 
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("Categoria");
+
+                    b.HasIndex("Dificultad");
+
+                    b.HasIndex("Estado");
 
                     b.HasIndex("EventoId");
 
@@ -602,6 +663,25 @@ namespace LiveContest.Infrastructure.Migrations
                     b.Navigation("Organizador");
                 });
 
+            modelBuilder.Entity("LiveContest.Core.Entities.EventoPregunta", b =>
+                {
+                    b.HasOne("LiveContest.Core.Entities.Evento", "Evento")
+                        .WithMany("EventoPreguntas")
+                        .HasForeignKey("EventoId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("LiveContest.Core.Entities.Pregunta", "Pregunta")
+                        .WithMany("EventoPreguntas")
+                        .HasForeignKey("PreguntaId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Evento");
+
+                    b.Navigation("Pregunta");
+                });
+
             modelBuilder.Entity("LiveContest.Core.Entities.Favorito", b =>
                 {
                     b.HasOne("LiveContest.Core.Entities.Elemento", "Elemento")
@@ -652,10 +732,17 @@ namespace LiveContest.Infrastructure.Migrations
                     b.HasOne("LiveContest.Core.Entities.Evento", "Evento")
                         .WithMany("Preguntas")
                         .HasForeignKey("EventoId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("LiveContest.Core.Entities.Organizador", "Organizador")
+                        .WithMany()
+                        .HasForeignKey("OrganizadorId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
                     b.Navigation("Evento");
+
+                    b.Navigation("Organizador");
                 });
 
             modelBuilder.Entity("LiveContest.Core.Entities.Respuesta", b =>
@@ -735,6 +822,8 @@ namespace LiveContest.Infrastructure.Migrations
 
             modelBuilder.Entity("LiveContest.Core.Entities.Evento", b =>
                 {
+                    b.Navigation("EventoPreguntas");
+
                     b.Navigation("Participantes");
 
                     b.Navigation("Preguntas");
@@ -756,6 +845,8 @@ namespace LiveContest.Infrastructure.Migrations
 
             modelBuilder.Entity("LiveContest.Core.Entities.Pregunta", b =>
                 {
+                    b.Navigation("EventoPreguntas");
+
                     b.Navigation("Respuestas");
                 });
 #pragma warning restore 612, 618

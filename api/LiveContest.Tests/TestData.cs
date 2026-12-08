@@ -82,4 +82,26 @@ internal static class TestData
         var body = await response.Content.ReadAsStringAsync();
         return JsonDocument.Parse(body).RootElement.Clone();
     }
+
+    // Delegados banco de preguntas (para compatibilidad, usan TestAuthHelper)
+    public static Task<JsonElement> CrearPreguntaAsync(HttpClient authClient, string? enunciado = null, List<string>? opciones = null, int? correctaIdx = null, string? categoria = null, string? dificultad = null, string? estado = null, string? explicacion = null, string? imagenUrl = null)
+        => TestAuthHelper.CrearPreguntaAsync(authClient, enunciado, opciones, correctaIdx, categoria, dificultad, estado, explicacion, imagenUrl);
+
+    public static Task<JsonElement> ImportarPreguntasAsync(HttpClient authClient, string csvContent, string contentType = "text/csv")
+        => TestAuthHelper.ImportarPreguntasAsync(authClient, csvContent, contentType);
+
+    public static Task<HttpResponseMessage> ImportarPreguntasConRespuestaAsync(HttpClient authClient, string csvContent, string contentType = "text/csv")
+        => TestAuthHelper.ImportarPreguntasConRespuestaAsync(authClient, csvContent, contentType);
+
+    public static Task<JsonElement> SeleccionarPreguntasAsync(HttpClient authClient, int eventoId, int cantidad, string? categoria = null, string? dificultad = null)
+        => TestAuthHelper.SeleccionarPreguntasAsync(authClient, eventoId, cantidad, categoria, dificultad);
+
+    public static Task<HttpResponseMessage> SeleccionarPreguntasConRespuestaAsync(HttpClient authClient, int eventoId, int cantidad, string? categoria = null, string? dificultad = null)
+        => TestAuthHelper.SeleccionarPreguntasConRespuestaAsync(authClient, eventoId, cantidad, categoria, dificultad);
+
+    public static Task<JsonElement> ListarPreguntasPorEventoAsync(HttpClient authClient, int eventoId)
+        => TestAuthHelper.ListarPreguntasPorEventoAsync(authClient, eventoId);
+
+    public static Task<JsonElement> ListarPreguntasAsync(HttpClient authClient, string? buscar = null, string? categoria = null, string? dificultad = null, string? estado = null, int page = 1, int pageSize = 20)
+        => TestAuthHelper.ListarPreguntasAsync(authClient, buscar, categoria, dificultad, estado, page, pageSize);
 }

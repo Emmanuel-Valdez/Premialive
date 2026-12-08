@@ -24,6 +24,7 @@ public class ApplicationDbContext : IdentityDbContext
     public DbSet<Evento> Eventos => Set<Evento>();
     public DbSet<Participante> Participantes => Set<Participante>();
     public DbSet<Pregunta> Preguntas => Set<Pregunta>();
+    public DbSet<EventoPregunta> EventoPreguntas => Set<EventoPregunta>();
     public DbSet<Elemento> Elementos => Set<Elemento>();
     public DbSet<Favorito> Favoritos => Set<Favorito>();
     public DbSet<Respuesta> Respuestas => Set<Respuesta>();
@@ -47,6 +48,7 @@ public class ApplicationDbContext : IdentityDbContext
         modelBuilder.Entity<Evento>(e =>
         {
             e.Property(x => x.Estado).HasConversion<string>();
+            e.Property(x => x.PreguntasCongeladas).HasDefaultValue(false);
             e.HasIndex(x => new { x.OrganizadorId, x.Slug }).IsUnique();
             e.HasIndex(x => x.Estado);
             e.HasOne(x => x.Organizador)
@@ -73,11 +75,36 @@ public class ApplicationDbContext : IdentityDbContext
         {
             e.HasIndex(x => x.EventoId);
             e.HasIndex(x => x.OrganizadorId);
+            e.HasIndex(x => x.Categoria);
+            e.HasIndex(x => x.Dificultad);
+            e.HasIndex(x => x.Estado);
+            e.Property(x => x.ImagenUrl).HasMaxLength(2048);
             e.HasOne(x => x.Evento)
                 .WithMany(v => v.Preguntas)
                 .HasForeignKey(x => x.EventoId)
+                .OnDelete(DeleteBehavior.SetNull);
+            e.HasOne(x => x.Organizador)
+                .WithMany()
+                .HasForeignKey(x => x.OrganizadorId)
                 .OnDelete(DeleteBehavior.Cascade);
             e.HasQueryFilter(x => x.OrganizadorId == CurrentOrganizadorId);
+        });
+
+        modelBuilder.Entity<EventoPregunta>(e =>
+        {
+            e.HasKey(x => new { x.EventoId, x.PreguntaId });
+            e.HasIndex(x => x.EventoId);
+            e.HasIndex(x => x.PreguntaId);
+            e.Property(x => x.SnapshotEnunciado).IsRequired();
+            e.PrimitiveCollection(x => x.SnapshotOpciones).HasColumnType("jsonb");
+            e.HasOne(x => x.Evento)
+                .WithMany(v => v.EventoPreguntas)
+                .HasForeignKey(x => x.EventoId)
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Pregunta)
+                .WithMany(p => p.EventoPreguntas)
+                .HasForeignKey(x => x.PreguntaId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<Elemento>(e =>

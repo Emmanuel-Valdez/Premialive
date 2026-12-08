@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using LiveContest.Core.DTOs.Evento;
+using LiveContest.Core.DTOs.Pregunta;
 using LiveContest.Core.Entities;
 using LiveContest.Core.Exceptions;
 using LiveContest.Core.Interfaces;
@@ -14,10 +15,12 @@ namespace LiveContest.Api.Controllers;
 public class EventosController : ControllerBase
 {
     private readonly IEventoService _service;
+    private readonly IPreguntaService _preguntaService;
 
-    public EventosController(IEventoService service)
+    public EventosController(IEventoService service, IPreguntaService preguntaService)
     {
         _service = service;
+        _preguntaService = preguntaService;
     }
 
     private int? GetOrganizadorIdClaim()
@@ -146,6 +149,108 @@ public class EventosController : ControllerBase
         catch (TransicionInvalidaException ex)
         {
             return BadRequest(new ApiError("transicion_invalida", ex.Message));
+        }
+    }
+
+    // --- Banco de preguntas por evento ---
+
+    [HttpPost("{eventoId:int}/preguntas/seleccion")]
+    public async Task<IActionResult> SeleccionarPreguntas(
+        int eventoId, [FromBody] SeleccionPreguntasRequest request, CancellationToken ct)
+    {
+        try
+        {
+            var seleccionadas = await _preguntaService.SeleccionarAsync(eventoId, request, ct);
+            return StatusCode(StatusCodes.Status201Created, seleccionadas);
+        }
+        catch (EventoNoEncontradoException)
+        {
+            return NotFound(new ApiError("no_encontrado", "Evento no encontrado"));
+        }
+        catch (FormatoInvalidoException ex)
+        {
+            return BadRequest(new ApiError(ex.Message, ex.Message));
+        }
+        catch (PreguntasCongeladasException)
+        {
+            return Conflict(new ApiError("preguntas_congeladas", "Las preguntas del evento estan congeladas"));
+        }
+        catch (SeleccionInsuficienteException ex)
+        {
+            return Conflict(new ApiError("seleccion_insuficiente", ex.Message, new { disponibles = ex.Disponibles, solicitadas = ex.Solicitadas }));
+        }
+        catch (EventoNoDisponibleException ex)
+        {
+            return Conflict(new ApiError("evento_no_disponible", ex.Message, new { estado = ex.Estado.ToString() }));
+        }
+    }
+
+    [HttpGet("{eventoId:int}/preguntas")]
+    public async Task<IActionResult> ListarPreguntasPorEvento(int eventoId, CancellationToken ct)
+    {
+        try
+        {
+            var lista = await _preguntaService.ListarPorEventoAsync(eventoId, ct);
+            return Ok(lista);
+        }
+        catch (EventoNoEncontradoException)
+        {
+            return NotFound(new ApiError("no_encontrado", "Evento no encontrado"));
+        }
+    }
+
+    [HttpDelete("{eventoId:int}/preguntas/{preguntaId:int}")]
+    public async Task<IActionResult> QuitarPreguntaDeEvento(int eventoId, int preguntaId, CancellationToken ct)
+    {
+        try
+        {
+            var quitado = await _preguntaService.QuitarAsync(eventoId, preguntaId, ct);
+            return quitado
+                ? NoContent()
+                : NotFound(new ApiError("no_encontrado", "Pregunta no encontrada en el evento"));
+        }
+        catch (EventoNoEncontradoException)
+        {
+            return NotFound(new ApiError("no_encontrado", "Evento no encontrado"));
+        }
+        catch (PreguntasCongeladasException)
+        {
+            return Conflict(new ApiError("preguntas_congeladas", "Las preguntas del evento estan congeladas"));
+        }
+        catch (EventoNoDisponibleException ex)
+        {
+            return Conflict(new ApiError("evento_no_disponible", ex.Message, new { estado = ex.Estado.ToString() }));
+        }
+    }
+
+    [HttpPut("{eventoId:int}/preguntas/orden")]
+    public async Task<IActionResult> ReordenarPreguntas(
+        int eventoId, [FromBody] ReordenarPreguntasRequest request, CancellationToken ct)
+    {
+        try
+        {
+            var reordenadas = await _preguntaService.ReordenarAsync(eventoId, request, ct);
+            return Ok(reordenadas);
+        }
+        catch (EventoNoEncontradoException)
+        {
+            return NotFound(new ApiError("no_encontrado", "Evento no encontrado"));
+        }
+        catch (OrdenInvalidoException ex)
+        {
+            return BadRequest(new ApiError("orden_invalido", ex.Message));
+        }
+        catch (FormatoInvalidoException ex)
+        {
+            return BadRequest(new ApiError(ex.Message, ex.Message));
+        }
+        catch (PreguntasCongeladasException)
+        {
+            return Conflict(new ApiError("preguntas_congeladas", "Las preguntas del evento estan congeladas"));
+        }
+        catch (EventoNoDisponibleException ex)
+        {
+            return Conflict(new ApiError("evento_no_disponible", ex.Message, new { estado = ex.Estado.ToString() }));
         }
     }
 }

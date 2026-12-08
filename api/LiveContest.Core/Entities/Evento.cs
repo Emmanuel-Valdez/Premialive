@@ -18,10 +18,12 @@ public class Evento
     public int ConsueloMinRespuestas { get; set; }
     public int? GaleriaId { get; set; }
     public string? BancoPreguntas { get; set; }
+    public bool PreguntasCongeladas { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
 
     public Organizador Organizador { get; set; } = null!;
     public ICollection<Participante> Participantes { get; set; } = new List<Participante>();
     public ICollection<Pregunta> Preguntas { get; set; } = new List<Pregunta>();
+    public ICollection<EventoPregunta> EventoPreguntas { get; set; } = new List<EventoPregunta>();
 }

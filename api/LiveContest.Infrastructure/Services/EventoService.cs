@@ -182,6 +182,15 @@ public class EventoService : IEventoService
         }
 
         evento.Estado = nuevoEstado;
+        if (nuevoEstado is EstadoEvento.EnPreparacion or EstadoEvento.EnVivo)
+        {
+            evento.PreguntasCongeladas = true;
+        }
+        else if (nuevoEstado is EstadoEvento.Borrador or EstadoEvento.Programado)
+        {
+            evento.PreguntasCongeladas = false;
+        }
+
         evento.UpdatedAt = DateTime.UtcNow;
 
         await _db.SaveChangesAsync(ct);
@@ -223,5 +232,6 @@ public class EventoService : IEventoService
         e.ConsueloHabilitado,
         e.ConsueloMinRespuestas,
         e.CreatedAt,
-        e.UpdatedAt);
+        e.UpdatedAt,
+        e.PreguntasCongeladas);
 }

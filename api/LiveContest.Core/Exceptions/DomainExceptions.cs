@@ -126,3 +126,77 @@ public class ParticipanteNoEncontradoException : Exception
 
     public string Codigo { get; }
 }
+
+public class PreguntaNoEncontradaException : Exception
+{
+    public PreguntaNoEncontradaException(int preguntaId)
+        : base($"Pregunta {preguntaId} no encontrada.")
+    {
+        PreguntaId = preguntaId;
+    }
+
+    public int PreguntaId { get; }
+}
+
+public class PreguntasCongeladasException : Exception
+{
+    public PreguntasCongeladasException(int eventoId)
+        : base($"Las preguntas del evento {eventoId} estan congeladas.")
+    {
+        EventoId = eventoId;
+    }
+
+    public int EventoId { get; }
+}
+
+public class SeleccionInsuficienteException : Exception
+{
+    public SeleccionInsuficienteException(int eventoId, int disponibles, int solicitadas)
+        : base($"Seleccion insuficiente para evento {eventoId}: disponibles {disponibles}, solicitadas {solicitadas}.")
+    {
+        EventoId = eventoId;
+        Disponibles = disponibles;
+        Solicitadas = solicitadas;
+    }
+
+    public int EventoId { get; }
+    public int Disponibles { get; }
+    public int Solicitadas { get; }
+}
+
+public class EventoNoDisponibleException : Exception
+{
+    public EventoNoDisponibleException(int eventoId, EstadoEvento estado)
+        : base($"El evento {eventoId} no admite seleccion en estado '{estado}'.")
+    {
+        EventoId = eventoId;
+        Estado = estado;
+    }
+
+    public int EventoId { get; }
+    public EstadoEvento Estado { get; }
+}
+
+public class OrdenInvalidoException : Exception
+{
+    public OrdenInvalidoException(string motivo)
+        : base(motivo)
+    {
+    }
+}
+
+public class FormatoInvalidoException : Exception
+{
+    public FormatoInvalidoException(string motivo)
+        : base(motivo)
+    {
+    }
+}
+
+public class ArchivoMuyGrandeException : Exception
+{
+    public ArchivoMuyGrandeException(string motivo)
+        : base(motivo)
+    {
+    }
+}

@@ -132,4 +132,73 @@ public class FlujoCompletoTests
         var filtro = await TestData.ReadJson(await authClient.GetAsync($"/api/eventos/{eventoId}/participantes?consentimiento_comercial=true"));
         Assert.Equal(1, filtro.GetProperty("total").GetInt32());
     }
+
+    [Fact]
+    public async Task Flujo_completo_banco_seleccion_congelacion_y_tenant()
+    {
+        using var factory = new LiveContestFactory();
+        var client = factory.CreateClient();
+        var (authClient, organizadorId, _, _) = await TestAuthHelper.RegistrarYLoginAsync(client);
+
+        // Crear evento cercano para permitir transicion a en_preparacion (<30min)
+        var slug = $"flujo-preg-{Guid.NewGuid():N}"[..8];
+        var crear = await authClient.PostAsJsonAsync("/api/eventos", TestData.EventoCercano(organizadorId, slug, 20));
+        Assert.True(crear.StatusCode == HttpStatusCode.Created, await crear.Content.ReadAsStringAsync());
+        var eventoId = (await TestData.ReadJson(crear)).GetProperty("id").GetInt32();
+
+        // Crear 20 preguntas via helper (usa TestAuthHelper)
+        for (int i = 0; i < 20; i++)
+        {
+            await TestAuthHelper.CrearPreguntaAsync(authClient,
+                enunciado: $"Pregunta flujo {i} {Guid.NewGuid():N}",
+                opciones: new List<string> { "A", "B", "C", "D" },
+                correctaIdx: i % 4,
+                categoria: i % 2 == 0 ? "Geografia" : "Historia",
+                dificultad: i % 3 == 0 ? "facil" : i % 3 == 1 ? "medio" : "dificil");
+        }
+
+        // Seleccionar 15 para evento (usa helper)
+        var seleccion = await TestAuthHelper.SeleccionarPreguntasAsync(authClient, eventoId, 15);
+        Assert.Equal(15, seleccion.EnumerateArray().Count());
+        Assert.Equal(15, seleccion.EnumerateArray().Select(e => e.GetProperty("preguntaId").GetInt32()).Distinct().Count());
+
+        // Verificar GET por evento con orden (usa helper)
+        var porEvento = await TestAuthHelper.ListarPreguntasPorEventoAsync(authClient, eventoId);
+        Assert.Equal(15, porEvento.GetArrayLength());
+        var ordenes = porEvento.EnumerateArray().Select(e => e.GetProperty("orden").GetInt32()).OrderBy(o => o).ToList();
+        Assert.Equal(Enumerable.Range(0, 15), ordenes);
+
+        // Verificar que listar banco general sigue viendo 20
+        var banco = await TestAuthHelper.ListarPreguntasAsync(authClient);
+        Assert.Equal(20, banco.GetProperty("total").GetInt32());
+
+        // Transicionar a en_preparacion (congelado)
+        var prog = await authClient.PatchAsJsonAsync($"/api/eventos/{eventoId}/estado", new { estado = "programado" });
+        Assert.Equal(HttpStatusCode.OK, prog.StatusCode);
+        var prep = await authClient.PatchAsJsonAsync($"/api/eventos/{eventoId}/estado", new { estado = "en_preparacion" });
+        Assert.Equal(HttpStatusCode.OK, prep.StatusCode);
+
+        // Verificar flag preguntas_congeladas true en GET evento
+        var eventoGet = await TestData.ReadJson(await authClient.GetAsync($"/api/eventos/{eventoId}"));
+        bool congeladas = false;
+        if (eventoGet.TryGetProperty("preguntasCongeladas", out var pc)) congeladas = pc.GetBoolean();
+        else if (eventoGet.TryGetProperty("preguntas_congeladas", out var pc2)) congeladas = pc2.GetBoolean();
+        else if (eventoGet.TryGetProperty("PreguntasCongeladas", out var pc3)) congeladas = pc3.GetBoolean();
+        Assert.True(congeladas);
+
+        // Intentar re-seleccionar debe dar 409 preguntas_congeladas
+        var reSel = await TestAuthHelper.SeleccionarPreguntasConRespuestaAsync(authClient, eventoId, 15);
+        Assert.Equal(HttpStatusCode.Conflict, reSel.StatusCode);
+        Assert.Contains("preguntas_congeladas", await reSel.Content.ReadAsStringAsync(), StringComparison.OrdinalIgnoreCase);
+
+        // Listar como otro organizador debe dar 404 (no revela)
+        var clientB = factory.CreateClient();
+        var (authB, _, _, _) = await TestAuthHelper.RegistrarYLoginAsync(clientB, slug: $"otro-{Guid.NewGuid():N}"[..8]);
+        var getCross = await authB.GetAsync($"/api/eventos/{eventoId}/preguntas");
+        Assert.Equal(HttpStatusCode.NotFound, getCross.StatusCode);
+
+        // Organizador original sigue viendo su lista congelada
+        var listaFinal = await TestAuthHelper.ListarPreguntasPorEventoAsync(authClient, eventoId);
+        Assert.Equal(15, listaFinal.GetArrayLength());
+    }
 }

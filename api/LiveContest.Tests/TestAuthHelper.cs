@@ -210,4 +210,104 @@ internal static class TestAuthHelper
         resp.EnsureSuccessStatusCode();
         return await TestData.ReadJson(resp);
     }
+
+    // --- Helpers de banco de preguntas ---
+
+    public static async Task<System.Text.Json.JsonElement> CrearPreguntaAsync(
+        HttpClient authClient, string? enunciado = null, List<string>? opciones = null,
+        int? correctaIdx = null, string? categoria = null, string? dificultad = null,
+        string? estado = null, string? explicacion = null, string? imagenUrl = null)
+    {
+        enunciado ??= $"Pregunta {Guid.NewGuid():N}";
+        opciones ??= new List<string> { "Opcion A", "Opcion B", "Opcion C", "Opcion D" };
+        correctaIdx ??= 0;
+        var payload = new
+        {
+            enunciado,
+            opciones,
+            correctaIdx,
+            categoria,
+            dificultad,
+            estado,
+            explicacion,
+            imagenUrl
+        };
+        var response = await authClient.PostAsJsonAsync("/api/preguntas", payload);
+        var body = await response.Content.ReadAsStringAsync();
+        if (!response.IsSuccessStatusCode)
+        {
+            throw new InvalidOperationException($"CrearPregunta falló {(int)response.StatusCode} {body} payload {System.Text.Json.JsonSerializer.Serialize(payload)}");
+        }
+        return System.Text.Json.JsonDocument.Parse(body).RootElement.Clone();
+    }
+
+    public static async Task<System.Text.Json.JsonElement> ImportarPreguntasAsync(
+        HttpClient authClient, string csvContent, string contentType = "text/csv")
+    {
+        using var form = new System.Net.Http.MultipartFormDataContent();
+        var bytes = System.Text.Encoding.UTF8.GetBytes(csvContent);
+        var fileContent = new System.Net.Http.ByteArrayContent(bytes);
+        fileContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(contentType);
+        form.Add(fileContent, "file", "preguntas.csv");
+        var response = await authClient.PostAsync("/api/preguntas/import", form);
+        var body = await response.Content.ReadAsStringAsync();
+        if (!response.IsSuccessStatusCode && response.StatusCode != System.Net.HttpStatusCode.BadRequest)
+        {
+            throw new InvalidOperationException($"ImportarPreguntas falló {(int)response.StatusCode} {body}");
+        }
+        return System.Text.Json.JsonDocument.Parse(body).RootElement.Clone();
+    }
+
+    public static async Task<System.Net.Http.HttpResponseMessage> ImportarPreguntasConRespuestaAsync(
+        HttpClient authClient, string csvContent, string contentType = "text/csv")
+    {
+        using var form = new System.Net.Http.MultipartFormDataContent();
+        var bytes = System.Text.Encoding.UTF8.GetBytes(csvContent);
+        var fileContent = new System.Net.Http.ByteArrayContent(bytes);
+        fileContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(contentType);
+        form.Add(fileContent, "file", "preguntas.csv");
+        return await authClient.PostAsync("/api/preguntas/import", form);
+    }
+
+    public static async Task<System.Text.Json.JsonElement> SeleccionarPreguntasAsync(
+        HttpClient authClient, int eventoId, int cantidad, string? categoria = null, string? dificultad = null)
+    {
+        var payload = new { cantidad, categoria, dificultad };
+        var response = await authClient.PostAsJsonAsync($"/api/eventos/{eventoId}/preguntas/seleccion", payload);
+        var body = await response.Content.ReadAsStringAsync();
+        if (!response.IsSuccessStatusCode)
+        {
+            throw new InvalidOperationException($"SeleccionarPreguntas falló {(int)response.StatusCode} {body}");
+        }
+        return System.Text.Json.JsonDocument.Parse(body).RootElement.Clone();
+    }
+
+    public static async Task<System.Net.Http.HttpResponseMessage> SeleccionarPreguntasConRespuestaAsync(
+        HttpClient authClient, int eventoId, int cantidad, string? categoria = null, string? dificultad = null)
+    {
+        var payload = new { cantidad, categoria, dificultad };
+        return await authClient.PostAsJsonAsync($"/api/eventos/{eventoId}/preguntas/seleccion", payload);
+    }
+
+    public static async Task<System.Text.Json.JsonElement> ListarPreguntasPorEventoAsync(
+        HttpClient authClient, int eventoId)
+    {
+        var resp = await authClient.GetAsync($"/api/eventos/{eventoId}/preguntas");
+        resp.EnsureSuccessStatusCode();
+        return await TestData.ReadJson(resp);
+    }
+
+    public static async Task<System.Text.Json.JsonElement> ListarPreguntasAsync(
+        HttpClient authClient, string? buscar = null, string? categoria = null,
+        string? dificultad = null, string? estado = null, int page = 1, int pageSize = 20)
+    {
+        var url = $"/api/preguntas?page={page}&pageSize={pageSize}";
+        if (!string.IsNullOrWhiteSpace(buscar)) url += $"&buscar={Uri.EscapeDataString(buscar)}";
+        if (!string.IsNullOrWhiteSpace(categoria)) url += $"&categoria={Uri.EscapeDataString(categoria)}";
+        if (!string.IsNullOrWhiteSpace(dificultad)) url += $"&dificultad={Uri.EscapeDataString(dificultad)}";
+        if (!string.IsNullOrWhiteSpace(estado)) url += $"&estado={Uri.EscapeDataString(estado)}";
+        var resp = await authClient.GetAsync(url);
+        resp.EnsureSuccessStatusCode();
+        return await TestData.ReadJson(resp);
+    }
 }
