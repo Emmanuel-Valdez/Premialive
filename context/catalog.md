@@ -150,7 +150,7 @@ favorito:
 score = (votos_1ra * 3) + (votos_2da * 2) + (votos_3ra * 1)
 ```
 
-Pesos: 3/2/1. Alternativa: 5/3/1 para diferenciar mas. Decision pendiente para MVP.
+Pesos confirmados: **3/2/1** — resuelto en `context/open-questions.md:6` e implementado en `catalog-and-favorites` (`FavoritoService` + `MetricaCatalogoService`, verificado en `FavoritosMetricsTests.Metricas_votos_y_popularidad_con_ranking`). Alternativa 5/3/1 descartada. Ver `openspec/changes/catalog-and-favorites/specs/catalog-and-favorites/spec.md` y `design.md:7`.
 
 ### Reportes
 
@@ -161,13 +161,13 @@ Pesos: 3/2/1. Alternativa: 5/3/1 para diferenciar mas. Decision pendiente para M
 
 ## Criterios de aceptacion
 
-- [ ] Se pueden crear/editar/eliminar elementos manualmente.
-- [ ] Se pueden importar elementos via CSV.
-- [ ] Las imagenes externas se descargan y almacenan internamente.
-- [ ] El catalogo es activable/desactivable por evento.
-- [ ] El participante selecciona 3 favoritos ordenados.
-- [ ] La seleccion se bloquea al comenzar el concurso.
-- [ ] Los favoritos se conservan como snapshot aunque cambie el elemento.
-- [ ] Se registran metricas de impresion, click y votacion.
-- [ ] La regla del premio es configurable por evento.
-- [ ] Se pueden exportar metricas de popularidad.
+- [x] Se pueden crear/editar/eliminar elementos manualmente. — `POST/GET/PUT/DELETE /api/elementos` con JWT, `HasQueryFilter` por `organizador_id`, validaciones `precio/moneda` acoplados, `ElementoService` + `ElementosApiTests` (164/164).
+- [x] Se pueden importar elementos via CSV. — `POST /api/elementos/import` (`text/csv`, ≤2 MB/1000 filas, pipe-separated `imagenes`), parcial por fila, `ElementosImportTests`.
+- [ ] Las imagenes externas se descargan y almacenan internamente. — **MVP solo URLs externas** (`Elemento.Imagenes List<string>` jsonb, `https`); descarga/procesamiento WebP/AVIF y `ElementoImagen` con `fuente=minio` quedan para `media-upload` (ver `design.md:1` y `proposal.md No-objetivos`).
+- [x] El catalogo es activable/desactivable por evento. — `Evento.CatalogoHabilitado` (`HasDefaultValue(false)`), toggle solo en `borrador`/`programado` →409 `evento_no_disponible`, expuesto en `EventoResponse.catalogo_habilitado`.
+- [x] El participante selecciona 3 favoritos ordenados. — `POST /api/participantes/me/favoritos` (`ParticipantCode`, exactamente 3 distintos, `activo`), `FavoritosApiTests`.
+- [x] La seleccion se bloquea al comenzar el concurso. — `Evento.Estado` en `en_preparacion/en_vivo/finalizado/archivado/cancelado` →409 `favoritos_bloqueados`; `catalogo_habilitado=false` →409 `catalogo_no_habilitado`, verificado snapshot + transición en `FlujoCompletoTests`.
+- [x] Los favoritos se conservan como snapshot aunque cambie el elemento. — `Favorito.ElementoSnapshot` JSON (`nombre, descripcion, imagen_principal, precio, moneda, categoria`) inmutable; `DELETE /api/elementos/{id}` con `SET NULL` deja snapshot, verificado en `FavoritosSnapshotTests`.
+- [x] Se registran metricas de impresion, click y votacion. — `POST /.../impresion` + `/click` idempotentes (`ElementoImpresion`/`ElementoClick` tablas, unique `ParticipanteId+ElementoId+EventoId`), votos `1ra/2da/3ra` y `popularidad 3/2/1`, `FavoritosMetricsTests`.
+- [ ] La regla del premio es configurable por evento. — parcial: `premio`/`premioConsuelo` en `Evento`; ganador/consuelo completos en `winner-and-prizes` (Ukiyo default: 1ra preferencia).
+- [x] Se pueden exportar metricas de popularidad. — `GET /api/eventos/{id}/metricas/catalogo` + `/export?format=csv` (JWT propietario, `Content-Type text/csv`, header `elemento_id,nombre,...,popularidad` ordenado por `popularidad DESC`), verificado.

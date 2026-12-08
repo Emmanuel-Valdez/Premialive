@@ -19,6 +19,7 @@ public class Evento
     public int? GaleriaId { get; set; }
     public string? BancoPreguntas { get; set; }
     public bool PreguntasCongeladas { get; set; }
+    public bool CatalogoHabilitado { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
 

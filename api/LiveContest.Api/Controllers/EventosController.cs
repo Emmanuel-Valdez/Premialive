@@ -114,6 +114,10 @@ public class EventosController : ControllerBase
                 "Ya existe un evento con ese slug para el organizador",
                 new { slug = request.Slug }));
         }
+        catch (EventoNoDisponibleException ex)
+        {
+            return Conflict(new ApiError("evento_no_disponible", ex.Message, new { estado = ex.Estado.ToString() }));
+        }
         catch (EventoNoEditableException ex)
         {
             return Conflict(new ApiError("evento_no_editable", ex.Message));

@@ -27,6 +27,8 @@ public class ApplicationDbContext : IdentityDbContext
     public DbSet<EventoPregunta> EventoPreguntas => Set<EventoPregunta>();
     public DbSet<Elemento> Elementos => Set<Elemento>();
     public DbSet<Favorito> Favoritos => Set<Favorito>();
+    public DbSet<ElementoImpresion> ElementoImpresiones => Set<ElementoImpresion>();
+    public DbSet<ElementoClick> ElementoClicks => Set<ElementoClick>();
     public DbSet<Respuesta> Respuestas => Set<Respuesta>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -49,6 +51,7 @@ public class ApplicationDbContext : IdentityDbContext
         {
             e.Property(x => x.Estado).HasConversion<string>();
             e.Property(x => x.PreguntasCongeladas).HasDefaultValue(false);
+            e.Property(x => x.CatalogoHabilitado).HasDefaultValue(false);
             e.HasIndex(x => new { x.OrganizadorId, x.Slug }).IsUnique();
             e.HasIndex(x => x.Estado);
             e.HasOne(x => x.Organizador)
@@ -110,7 +113,10 @@ public class ApplicationDbContext : IdentityDbContext
         modelBuilder.Entity<Elemento>(e =>
         {
             e.Property(x => x.Precio).HasPrecision(12, 2);
+            e.PrimitiveCollection(x => x.Imagenes).HasColumnType("jsonb");
             e.HasIndex(x => x.OrganizadorId);
+            e.HasIndex(x => x.Categoria);
+            e.HasIndex(x => x.Estado);
             e.HasOne(x => x.Organizador)
                 .WithMany(o => o.Elementos)
                 .HasForeignKey(x => x.OrganizadorId)
@@ -122,6 +128,7 @@ public class ApplicationDbContext : IdentityDbContext
         {
             e.HasIndex(x => new { x.ParticipanteId, x.Posicion }).IsUnique();
             e.HasIndex(x => x.EventoId);
+            e.HasIndex(x => x.ParticipanteId);
             e.HasOne(x => x.Participante)
                 .WithMany(p => p.Favoritos)
                 .HasForeignKey(x => x.ParticipanteId)
@@ -134,6 +141,44 @@ public class ApplicationDbContext : IdentityDbContext
                 .WithMany(el => el.Favoritos)
                 .HasForeignKey(x => x.ElementoId)
                 .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<ElementoImpresion>(e =>
+        {
+            e.HasIndex(x => new { x.EventoId, x.ElementoId });
+            e.HasIndex(x => x.ParticipanteId);
+            e.HasIndex(x => new { x.ParticipanteId, x.ElementoId, x.EventoId }).IsUnique();
+            e.HasOne(x => x.Elemento)
+                .WithMany()
+                .HasForeignKey(x => x.ElementoId)
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Evento)
+                .WithMany()
+                .HasForeignKey(x => x.EventoId)
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Participante)
+                .WithMany()
+                .HasForeignKey(x => x.ParticipanteId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<ElementoClick>(e =>
+        {
+            e.HasIndex(x => new { x.EventoId, x.ElementoId });
+            e.HasIndex(x => x.ParticipanteId);
+            e.HasIndex(x => new { x.ParticipanteId, x.ElementoId, x.EventoId }).IsUnique();
+            e.HasOne(x => x.Elemento)
+                .WithMany()
+                .HasForeignKey(x => x.ElementoId)
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Evento)
+                .WithMany()
+                .HasForeignKey(x => x.EventoId)
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Participante)
+                .WithMany()
+                .HasForeignKey(x => x.ParticipanteId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<Respuesta>(e =>

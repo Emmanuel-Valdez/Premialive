@@ -13,6 +13,8 @@ public class Elemento
     public string? Categoria { get; set; }
     public int? Posicion { get; set; }
     public string? Estado { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public DateTime UpdatedAt { get; set; }
 
     public Organizador Organizador { get; set; } = null!;
     public ICollection<Favorito> Favoritos { get; set; } = new List<Favorito>();

@@ -143,9 +143,17 @@ activo ──▶ revocado
 | Evento           | Premio             | 1:1          | Configurable por evento                 |
 | Evento           | Metricas           | 1:N          | Por evento, agregadas                   |
 
+### Campos y entidades implementados en catalog-and-favorites (08/12/2026)
+
+- **Evento.CatalogoHabilitado `bool` default `false`** (`HasDefaultValue(false)`), expuesto como `catalogo_habilitado` en `EventoResponse`; toggle solo en `borrador`/`programado` →409 `evento_no_disponible`, no se resetea al cambiar estado (solo bloquea favoritos por `Estado`).
+- **Elemento**: `CreatedAt/UpdatedAt`, índices `Categoria`, `Estado`; `Imagenes List<string>` jsonb (http/https ≤5, 2048), validación `precio/moneda` acoplados, `posicion` orden manual.
+- **Favorito**: `ParticipanteId+Posicion` unique ya existente + índices `EventoId`, `ParticipanteId`; `ElementoSnapshot` JSON (`nombre, descripcion, imagen_principal, precio, moneda, categoria`) inmutable, `ElementoId` `SET NULL` al eliminar elemento, bloqueo server-authoritative por `Estado`/`CatalogoHabilitado`.
+- **ElementoImpresion / ElementoClick**: tablas ligeras (`Id, ElementoId, EventoId, ParticipanteId, CreatedAt`), índices `(EventoId,ElementoId)` + `(ParticipanteId)` y unique `(ParticipanteId,ElementoId,EventoId)` idempotente; `MetricaCatalogoService` agrupa votos `3/2/1` (`popularidad`) y cuenta `impresiones`/`clics`, `tasa_completitud`, export CSV.
+
 ## Supuestos de modelo
 
 - Un participante puede inscribirse en multiples eventos (pero cada inscripcion es independiente).
-- Los favoritos se conservan aunque el elemento se elimine o modifique luego (snapshot).
+- Los favoritos se conservan aunque el elemento se elimine o modifique luego (snapshot — `ElementoSnapshot` JSON, `ElementoId` puede quedar `null` tras `DELETE /elementos/{id}`).
 - El banco de preguntas puede compartirse entre eventos del mismo organizador.
-- Los elementos de galeria pertenecen al organizador, no al evento (reutilizables).
+- Los elementos de galeria pertenecen al organizador, no al evento (reutilizables) — `HasQueryFilter` por `organizador_id`, `PlatformAdmin` con `IgnoreQueryFilters`.
+- Cada métrica (`impresiones`/`clics`/`votos 1ra/2da/3ra`/`popularidad`) es por evento + elemento, aislada por organizador.

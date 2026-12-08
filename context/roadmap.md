@@ -86,20 +86,24 @@ Cada change se implementa con `/opsx-propose` y `/opsx-apply`, siguiendo el fluj
 
 ---
 
-## Change 5: catalog-and-favorites (despues de question-bank)
+## Change 5: catalog-and-favorites (completado 08/12/2026)
 
-**Estado:** Pendiente de planificar
+**Estado:** Completado — 20/20 tasks, 164/164 tests (110 previos + 54 nuevos), migración `20261208190728_AddCatalogAndFavorites`.
 
-**Incluye:**
-- API CRUD de elementos de galeria (por organizador)
-- Imagenes: referencia por URL externa o upload a MinIO
-- Seleccion de 3 favoritos ordenados por participante
-- Snapshot de favoritos al momento de elegir
-- Metricas de elementos (impresiones, clicks, votos)
+**Implementado:**
+- `Elemento` CRUD por organizador (`POST/GET/PUT/DELETE /api/elementos`, `HasQueryFilter`, `PlatformAdmin` transversal, filtros `buscar`/`categoria`/`estado`, orden `posicion`, `ElementosApiTests`)
+- `POST /api/elementos/import` CSV (`text/csv`, ≤2 MB/1000 filas, `nombre,descripcion,precio,moneda,enlace_externo,categoria,posicion,estado,imagenes` pipe-separated, `ElementosImportTests`)
+- `Evento.CatalogoHabilitado` (`bool` default `false`, toggle solo `borrador`/`programado` →409, `CatalogoHabilitado` expuesto snake_case)
+- Favoritos 3 ordenados con `ParticipantCode` (`POST/GET/DELETE /api/participantes/me/favoritos`, exactamente 3 distintos, `activo`, `FavoritosApiTests`)
+- Snapshot inmutable (`ElementoSnapshot` JSON, `SET NULL` al borrar elemento, `FavoritosSnapshotTests`)
+- Bloqueo server-authoritative por `Estado` (`en_preparacion/en_vivo/finalizado/archivado/cancelado` →409 `favoritos_bloqueados`, `catalogo_habilitado=false` →409)
+- Tracking `ElementoImpresion`/`ElementoClick` idempotente + métricas `GET /api/eventos/{id}/metricas/catalogo` y `/export?format=csv` (`votos_1ra*3+votos_2da*2+votos_3ra*1`, `tasa_completitud`, ranking, `FavoritosMetricsTests`)
+- Catálogo público `GET /api/eventos/{id}/catalogo` (`ParticipantCode`, solo `activos`, paginado, `CatalogoPublicoTests`)
+- Aislamiento multi-tenant 404 (no 403) + `CatalogMultiTenancyTests` + flujo completo en `FlujoCompletoTests`
 
-**Ver:** `context/catalog.md` para especificaciones
+**Ver:** `context/catalog.md`, `openspec/changes/catalog-and-favorites/` (spec, design, tasks 20/20), `openspec/specs/catalog-and-favorites/spec.md`
 
-**Depende de:** question-bank (para tener preguntas y participantes)
+**Depende de:** question-bank (completado, banco congelable y multi-tenant)
 
 ---
 
@@ -236,10 +240,12 @@ Este roadmap es una guia, no esta grabado en piedra. El orden puede ajustarse se
 
 Lo importante es mantener el enfoque incremental y verificar que cada change funciona antes de continuar.
 
-## Estado actual (06/12/2026)
+## Estado actual (08/12/2026)
 
 - Change `mvp-foundation`: completado y archivado (`2026-11-15-mvp-foundation`).
-- Change `add-auth`: **completado y archivado** (`2026-12-06-add-auth`, commit `9eaf5a8`) — 21/21 tasks, 44/44 tests en verde, `VERIFICACION.txt` OK, specs sincronizados (`auth`, `data-model`, `organizer-management`, `event-management`), hardenings H1-H5 aplicados.
-- Plan/hardening de referencia: [`plan/plan-add-auth-completion.md`](../plan/plan-add-auth-completion.md) y [`plan/hardening-add-auth.md`](../plan/hardening-add-auth.md).
-- Repositorio publico: https://github.com/Emmanuel-Valdez/Premialive (master `9eaf5a8` pusheado)
-- **Proximo paso:** `/opsx-propose participant-registration` (registro por evento + `CodigoAcceso`, auth via codigo) — dependencia `add-auth` satisfecha.
+- Change `add-auth`: completado y archivado (`2026-12-06-add-auth`, commit `9eaf5a8`) — 21/21 tasks, 44/44 tests, specs sincronizados.
+- Change `participant-registration`: completado y archivado (`2026-12-07-participant-registration`) — registro por evento + `CodigoAcceso`.
+- Change `question-bank`: completado y archivado (`2026-12-07` aprox.) — banco por organizador, importación CSV, selección aleatoria, congelación.
+- Change `catalog-and-favorites`: **completado 08/12/2026** — 20/20 tasks, 164/164 tests (110+54), migración `AddCatalogAndFavorites`, `Evento.CatalogoHabilitado`, CRUD elementos + import CSV, favoritos 3 con snapshot + bloqueo, métricas `3/2/1` + export, catálogo público. Ver `context/catalog.md` actualizado, `context/domain-model.md: Campos implementados`, `openspec/changes/catalog-and-favorites/`.
+- Repositorio público: https://github.com/Emmanuel-Valdez/Premialive
+- **Próximo paso:** `media-upload` (upload MinIO, `ElementoImagen` con `fuente=minio`, WebP/AVIF) — dependencia `catalog-and-favorites` satisfecha; o `contest-realtime` / `admin-panel-ui`. `openspec update` ejecutado 08/12/2026 (2.3.0, skills migradas a `.agents/skills`).

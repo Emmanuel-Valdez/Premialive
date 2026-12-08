@@ -57,6 +57,7 @@ public class EventoService : IEventoService
             PremioConsuelo = request.PremioConsuelo,
             ConsueloHabilitado = request.ConsueloHabilitado,
             ConsueloMinRespuestas = request.ConsueloMinRespuestas,
+            CatalogoHabilitado = request.CatalogoHabilitado ?? false,
             CreatedAt = now,
             UpdatedAt = now
         };
@@ -118,6 +119,13 @@ public class EventoService : IEventoService
             return null;
         }
 
+        // validacion especifica de catalogo_habilitado: solo en borrador/programado
+        if (request.CatalogoHabilitado.HasValue && request.CatalogoHabilitado.Value != evento.CatalogoHabilitado)
+        {
+            if (evento.Estado is not (EstadoEvento.Borrador or EstadoEvento.Programado))
+                throw new EventoNoDisponibleException(evento.Id, evento.Estado);
+        }
+
         if (evento.Estado is not (EstadoEvento.Borrador or EstadoEvento.Programado))
         {
             throw new EventoNoEditableException(evento.Estado);
@@ -142,6 +150,8 @@ public class EventoService : IEventoService
         evento.PremioConsuelo = request.PremioConsuelo;
         evento.ConsueloHabilitado = request.ConsueloHabilitado;
         evento.ConsueloMinRespuestas = request.ConsueloMinRespuestas;
+        if (request.CatalogoHabilitado.HasValue)
+            evento.CatalogoHabilitado = request.CatalogoHabilitado.Value;
         evento.UpdatedAt = DateTime.UtcNow;
 
         await _db.SaveChangesAsync(ct);
@@ -233,5 +243,6 @@ public class EventoService : IEventoService
         e.ConsueloMinRespuestas,
         e.CreatedAt,
         e.UpdatedAt,
-        e.PreguntasCongeladas);
+        e.PreguntasCongeladas,
+        e.CatalogoHabilitado);
 }

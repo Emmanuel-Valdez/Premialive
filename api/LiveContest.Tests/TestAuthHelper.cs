@@ -310,4 +310,173 @@ internal static class TestAuthHelper
         resp.EnsureSuccessStatusCode();
         return await TestData.ReadJson(resp);
     }
+
+    // --- Helpers de catálogo y favoritos (task 5.1) ---
+
+    public static async Task<System.Text.Json.JsonElement> CrearElementoAsync(
+        HttpClient authClient,
+        string? nombre = null,
+        string? descripcion = null,
+        decimal? precio = null,
+        string? moneda = null,
+        string? enlaceExterno = null,
+        string? categoria = null,
+        int? posicion = null,
+        string? estado = null,
+        List<string>? imagenes = null)
+    {
+        nombre ??= $"Elemento {Guid.NewGuid():N}";
+        var payload = new
+        {
+            nombre,
+            descripcion,
+            precio,
+            moneda,
+            enlace_externo = enlaceExterno,
+            categoria,
+            posicion,
+            estado,
+            imagenes
+        };
+        var response = await authClient.PostAsJsonAsync("/api/elementos", payload);
+        var body = await response.Content.ReadAsStringAsync();
+        if (!response.IsSuccessStatusCode)
+            throw new InvalidOperationException($"CrearElemento fallo {(int)response.StatusCode} {body} payload {System.Text.Json.JsonSerializer.Serialize(payload)}");
+        return System.Text.Json.JsonDocument.Parse(body).RootElement.Clone();
+    }
+
+    public static async Task<System.Net.Http.HttpResponseMessage> CrearElementoConRespuestaAsync(
+        HttpClient authClient,
+        object payload)
+    {
+        return await authClient.PostAsJsonAsync("/api/elementos", payload);
+    }
+
+    public static async Task<System.Text.Json.JsonElement> ListarElementosAsync(
+        HttpClient authClient, string? buscar = null, string? categoria = null, string? estado = null, int page = 1, int pageSize = 20)
+    {
+        var url = $"/api/elementos?page={page}&pageSize={pageSize}";
+        if (!string.IsNullOrWhiteSpace(buscar)) url += $"&buscar={Uri.EscapeDataString(buscar)}";
+        if (!string.IsNullOrWhiteSpace(categoria)) url += $"&categoria={Uri.EscapeDataString(categoria)}";
+        if (!string.IsNullOrWhiteSpace(estado)) url += $"&estado={Uri.EscapeDataString(estado)}";
+        var resp = await authClient.GetAsync(url);
+        resp.EnsureSuccessStatusCode();
+        return await TestData.ReadJson(resp);
+    }
+
+    public static async Task<System.Net.Http.HttpResponseMessage> ListarElementosConRespuestaAsync(
+        HttpClient authClient, string? buscar = null, string? categoria = null, string? estado = null, int page = 1, int pageSize = 20)
+    {
+        var url = $"/api/elementos?page={page}&pageSize={pageSize}";
+        if (!string.IsNullOrWhiteSpace(buscar)) url += $"&buscar={Uri.EscapeDataString(buscar)}";
+        if (!string.IsNullOrWhiteSpace(categoria)) url += $"&categoria={Uri.EscapeDataString(categoria)}";
+        if (!string.IsNullOrWhiteSpace(estado)) url += $"&estado={Uri.EscapeDataString(estado)}";
+        return await authClient.GetAsync(url);
+    }
+
+    public static async Task<System.Text.Json.JsonElement> ImportarElementosAsync(HttpClient authClient, string csvContent, string contentType = "text/csv")
+    {
+        using var form = new System.Net.Http.MultipartFormDataContent();
+        var bytes = System.Text.Encoding.UTF8.GetBytes(csvContent);
+        var fileContent = new System.Net.Http.ByteArrayContent(bytes);
+        fileContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(contentType);
+        form.Add(fileContent, "file", "elementos.csv");
+        var response = await authClient.PostAsync("/api/elementos/import", form);
+        var body = await response.Content.ReadAsStringAsync();
+        if (!response.IsSuccessStatusCode && response.StatusCode != System.Net.HttpStatusCode.BadRequest)
+            throw new InvalidOperationException($"ImportarElementos fallo {(int)response.StatusCode} {body}");
+        return System.Text.Json.JsonDocument.Parse(body).RootElement.Clone();
+    }
+
+    public static async Task<System.Net.Http.HttpResponseMessage> ImportarElementosConRespuestaAsync(HttpClient authClient, string csvContent, string contentType = "text/csv")
+    {
+        using var form = new System.Net.Http.MultipartFormDataContent();
+        var bytes = System.Text.Encoding.UTF8.GetBytes(csvContent);
+        var fileContent = new System.Net.Http.ByteArrayContent(bytes);
+        fileContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(contentType);
+        form.Add(fileContent, "file", "elementos.csv");
+        return await authClient.PostAsync("/api/elementos/import", form);
+    }
+
+    // Delegados catalog público / favoritos / métricas
+
+    public static async Task<System.Text.Json.JsonElement> SeleccionarFavoritosAsync(HttpClient participantClient, List<int> elementoIds)
+    {
+        var payload = new { elemento_ids = elementoIds };
+        var resp = await participantClient.PostAsJsonAsync("/api/participantes/me/favoritos", payload);
+        var body = await resp.Content.ReadAsStringAsync();
+        if (!resp.IsSuccessStatusCode)
+            throw new InvalidOperationException($"SeleccionarFavoritos fallo {(int)resp.StatusCode} {body}");
+        return System.Text.Json.JsonDocument.Parse(body).RootElement.Clone();
+    }
+
+    public static async Task<System.Net.Http.HttpResponseMessage> SeleccionarFavoritosConRespuestaAsync(HttpClient participantClient, List<int> elementoIds)
+    {
+        var payload = new { elemento_ids = elementoIds };
+        return await participantClient.PostAsJsonAsync("/api/participantes/me/favoritos", payload);
+    }
+
+    public static async Task<System.Text.Json.JsonElement> ListarFavoritosAsync(HttpClient participantClient)
+    {
+        var resp = await participantClient.GetAsync("/api/participantes/me/favoritos");
+        resp.EnsureSuccessStatusCode();
+        return await TestData.ReadJson(resp);
+    }
+
+    public static async Task<System.Net.Http.HttpResponseMessage> ListarFavoritosConRespuestaAsync(HttpClient participantClient)
+    {
+        return await participantClient.GetAsync("/api/participantes/me/favoritos");
+    }
+
+    public static async Task<System.Text.Json.JsonElement> ListarCatalogoPublicoAsync(HttpClient participantClient, int eventoId, string? buscar = null, string? categoria = null, int page = 1, int pageSize = 20)
+    {
+        var url = $"/api/eventos/{eventoId}/catalogo?page={page}&pageSize={pageSize}";
+        if (!string.IsNullOrWhiteSpace(buscar)) url += $"&buscar={Uri.EscapeDataString(buscar)}";
+        if (!string.IsNullOrWhiteSpace(categoria)) url += $"&categoria={Uri.EscapeDataString(categoria)}";
+        var resp = await participantClient.GetAsync(url);
+        resp.EnsureSuccessStatusCode();
+        return await TestData.ReadJson(resp);
+    }
+
+    public static async Task<System.Net.Http.HttpResponseMessage> ListarCatalogoConRespuestaAsync(HttpClient participantClient, int eventoId, string? buscar = null, string? categoria = null, int page = 1, int pageSize = 20)
+    {
+        var url = $"/api/eventos/{eventoId}/catalogo?page={page}&pageSize={pageSize}";
+        if (!string.IsNullOrWhiteSpace(buscar)) url += $"&buscar={Uri.EscapeDataString(buscar)}";
+        if (!string.IsNullOrWhiteSpace(categoria)) url += $"&categoria={Uri.EscapeDataString(categoria)}";
+        return await participantClient.GetAsync(url);
+    }
+
+    public static async Task<System.Net.Http.HttpResponseMessage> RegistrarImpresionConRespuestaAsync(HttpClient participantClient, int elementoId)
+    {
+        return await participantClient.PostAsync($"/api/participantes/me/elementos/{elementoId}/impresion", null);
+    }
+
+    public static async Task<System.Net.Http.HttpResponseMessage> RegistrarClickConRespuestaAsync(HttpClient participantClient, int elementoId)
+    {
+        return await participantClient.PostAsync($"/api/participantes/me/elementos/{elementoId}/click", null);
+    }
+
+    public static async Task<System.Text.Json.JsonElement> ObtenerMetricasAsync(HttpClient authClient, int eventoId)
+    {
+        var resp = await authClient.GetAsync($"/api/eventos/{eventoId}/metricas/catalogo");
+        resp.EnsureSuccessStatusCode();
+        return await TestData.ReadJson(resp);
+    }
+
+    public static async Task<System.Net.Http.HttpResponseMessage> ObtenerMetricasConRespuestaAsync(HttpClient authClient, int eventoId)
+    {
+        return await authClient.GetAsync($"/api/eventos/{eventoId}/metricas/catalogo");
+    }
+
+    public static async Task<System.Net.Http.HttpResponseMessage> ExportarMetricasConRespuestaAsync(HttpClient authClient, int eventoId, string format = "csv")
+    {
+        return await authClient.GetAsync($"/api/eventos/{eventoId}/metricas/catalogo/export?format={format}");
+    }
+
+    public static async Task<System.Text.Json.JsonElement> EliminarFavoritosConRespuestaRawAsync(HttpClient participantClient)
+    {
+        var resp = await participantClient.DeleteAsync("/api/participantes/me/favoritos");
+        // not EnsureSuccess, caller checks 204/409
+        return await TestData.ReadJson(resp);
+    }
 }

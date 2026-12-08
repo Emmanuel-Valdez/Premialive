@@ -200,3 +200,49 @@ public class ArchivoMuyGrandeException : Exception
     {
     }
 }
+
+public class ElementoNoEncontradoException : Exception
+{
+    public ElementoNoEncontradoException(int elementoId)
+        : base($"Elemento {elementoId} no encontrado.")
+    {
+        ElementoId = elementoId;
+    }
+
+    public int ElementoId { get; }
+}
+
+public class CatalogoNoHabilitadoException : Exception
+{
+    public CatalogoNoHabilitadoException(int eventoId)
+        : base($"El catalogo del evento {eventoId} no esta habilitado.")
+    {
+        EventoId = eventoId;
+    }
+
+    public int EventoId { get; }
+}
+
+public class FavoritosBloqueadosException : Exception
+{
+    public FavoritosBloqueadosException(int eventoId, EstadoEvento estado)
+        : base($"Los favoritos del evento {eventoId} estan bloqueados en estado '{estado}'.")
+    {
+        EventoId = eventoId;
+        Estado = estado;
+    }
+
+    public int EventoId { get; }
+    public EstadoEvento Estado { get; }
+}
+
+public class ElementoNoDisponibleException : Exception
+{
+    public ElementoNoDisponibleException(int elementoId, string motivo)
+        : base(motivo)
+    {
+        ElementoId = elementoId;
+    }
+
+    public int ElementoId { get; }
+}

@@ -77,6 +77,32 @@ internal static class TestData
         consueloMinRespuestas = 0
     };
 
+    public static object EventoConCatalogo(int organizadorId, string slug, bool catalogoHabilitado = true, int minutosDesdeAhora = 20) => new
+    {
+        organizadorId,
+        nombre = $"Concurso {slug}",
+        slug,
+        fechaHora = DateTime.UtcNow.AddMinutes(minutosDesdeAhora),
+        duracionSegundos = 600,
+        cantidadPreguntas = 15,
+        consueloHabilitado = false,
+        consueloMinRespuestas = 0,
+        catalogo_habilitado = catalogoHabilitado
+    };
+
+    public static object EventoCercanoConCatalogo(int organizadorId, string slug, bool catalogoHabilitado = true, int minutosDesdeAhora = 20) => new
+    {
+        organizadorId,
+        nombre = $"Concurso {slug}",
+        slug,
+        fechaHora = DateTime.UtcNow.AddMinutes(minutosDesdeAhora),
+        duracionSegundos = 600,
+        cantidadPreguntas = 15,
+        consueloHabilitado = false,
+        consueloMinRespuestas = 0,
+        catalogo_habilitado = catalogoHabilitado
+    };
+
     public static async Task<JsonElement> ReadJson(HttpResponseMessage response)
     {
         var body = await response.Content.ReadAsStringAsync();
@@ -104,4 +130,56 @@ internal static class TestData
 
     public static Task<JsonElement> ListarPreguntasAsync(HttpClient authClient, string? buscar = null, string? categoria = null, string? dificultad = null, string? estado = null, int page = 1, int pageSize = 20)
         => TestAuthHelper.ListarPreguntasAsync(authClient, buscar, categoria, dificultad, estado, page, pageSize);
+
+    // Delegados de catálogo y favoritos (task 5.1)
+    public static Task<JsonElement> CrearElementoAsync(HttpClient authClient, string? nombre = null, string? descripcion = null, decimal? precio = null, string? moneda = null, string? enlaceExterno = null, string? categoria = null, int? posicion = null, string? estado = null, List<string>? imagenes = null)
+        => TestAuthHelper.CrearElementoAsync(authClient, nombre, descripcion, precio, moneda, enlaceExterno, categoria, posicion, estado, imagenes);
+
+    public static Task<HttpResponseMessage> CrearElementoConRespuestaAsync(HttpClient authClient, object payload)
+        => TestAuthHelper.CrearElementoConRespuestaAsync(authClient, payload);
+
+    public static Task<JsonElement> ListarElementosAsync(HttpClient authClient, string? buscar = null, string? categoria = null, string? estado = null, int page = 1, int pageSize = 20)
+        => TestAuthHelper.ListarElementosAsync(authClient, buscar, categoria, estado, page, pageSize);
+
+    public static Task<HttpResponseMessage> ListarElementosConRespuestaAsync(HttpClient authClient, string? buscar = null, string? categoria = null, string? estado = null, int page = 1, int pageSize = 20)
+        => TestAuthHelper.ListarElementosConRespuestaAsync(authClient, buscar, categoria, estado, page, pageSize);
+
+    public static Task<JsonElement> ImportarElementosAsync(HttpClient authClient, string csvContent, string contentType = "text/csv")
+        => TestAuthHelper.ImportarElementosAsync(authClient, csvContent, contentType);
+
+    public static Task<HttpResponseMessage> ImportarElementosConRespuestaAsync(HttpClient authClient, string csvContent, string contentType = "text/csv")
+        => TestAuthHelper.ImportarElementosConRespuestaAsync(authClient, csvContent, contentType);
+
+    public static Task<JsonElement> SeleccionarFavoritosAsync(HttpClient participantClient, List<int> elementoIds)
+        => TestAuthHelper.SeleccionarFavoritosAsync(participantClient, elementoIds);
+
+    public static Task<HttpResponseMessage> SeleccionarFavoritosConRespuestaAsync(HttpClient participantClient, List<int> elementoIds)
+        => TestAuthHelper.SeleccionarFavoritosConRespuestaAsync(participantClient, elementoIds);
+
+    public static Task<JsonElement> ListarFavoritosAsync(HttpClient participantClient)
+        => TestAuthHelper.ListarFavoritosAsync(participantClient);
+
+    public static Task<HttpResponseMessage> ListarFavoritosConRespuestaAsync(HttpClient participantClient)
+        => TestAuthHelper.ListarFavoritosConRespuestaAsync(participantClient);
+
+    public static Task<JsonElement> ListarCatalogoPublicoAsync(HttpClient participantClient, int eventoId, string? buscar = null, string? categoria = null, int page = 1, int pageSize = 20)
+        => TestAuthHelper.ListarCatalogoPublicoAsync(participantClient, eventoId, buscar, categoria, page, pageSize);
+
+    public static Task<HttpResponseMessage> ListarCatalogoConRespuestaAsync(HttpClient participantClient, int eventoId, string? buscar = null, string? categoria = null, int page = 1, int pageSize = 20)
+        => TestAuthHelper.ListarCatalogoConRespuestaAsync(participantClient, eventoId, buscar, categoria, page, pageSize);
+
+    public static Task<HttpResponseMessage> RegistrarImpresionConRespuestaAsync(HttpClient participantClient, int elementoId)
+        => TestAuthHelper.RegistrarImpresionConRespuestaAsync(participantClient, elementoId);
+
+    public static Task<HttpResponseMessage> RegistrarClickConRespuestaAsync(HttpClient participantClient, int elementoId)
+        => TestAuthHelper.RegistrarClickConRespuestaAsync(participantClient, elementoId);
+
+    public static Task<JsonElement> ObtenerMetricasAsync(HttpClient authClient, int eventoId)
+        => TestAuthHelper.ObtenerMetricasAsync(authClient, eventoId);
+
+    public static Task<HttpResponseMessage> ObtenerMetricasConRespuestaAsync(HttpClient authClient, int eventoId)
+        => TestAuthHelper.ObtenerMetricasConRespuestaAsync(authClient, eventoId);
+
+    public static Task<HttpResponseMessage> ExportarMetricasConRespuestaAsync(HttpClient authClient, int eventoId, string format = "csv")
+        => TestAuthHelper.ExportarMetricasConRespuestaAsync(authClient, eventoId, format);
 }

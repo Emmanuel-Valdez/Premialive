@@ -178,6 +178,9 @@ builder.Services.AddScoped<IEventoService, EventoService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IParticipanteService, ParticipanteService>();
 builder.Services.AddScoped<IPreguntaService, PreguntaService>();
+builder.Services.AddScoped<IElementoService, ElementoService>();
+builder.Services.AddScoped<IFavoritoService, FavoritoService>();
+builder.Services.AddScoped<IMetricaCatalogoService, MetricaCatalogoService>();
 
 var frontendUrl = builder.Configuration["FRONTEND_URL"] ?? "http://localhost:3000";
 if (frontendUrl == "*" && !builder.Environment.IsDevelopment())
@@ -239,6 +242,12 @@ static string ToSnakeCase(string name)
         {
             if (i > 0) sb.Append('_');
             sb.Append(char.ToLowerInvariant(c));
+        }
+        else if (char.IsDigit(c))
+        {
+            if (i > 0 && !char.IsDigit(name[i - 1]) && sb.Length > 0 && sb[^1] != '_')
+                sb.Append('_');
+            sb.Append(c);
         }
         else
         {

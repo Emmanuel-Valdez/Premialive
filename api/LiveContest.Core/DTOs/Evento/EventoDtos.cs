@@ -33,6 +33,8 @@ public record CrearEventoRequest : IValidatableObject
     [Range(0, int.MaxValue, ErrorMessage = "El minimo de respuestas no puede ser negativo")]
     public int ConsueloMinRespuestas { get; init; }
 
+    public bool? CatalogoHabilitado { get; init; }
+
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
         if (FechaHora != default && FechaHora < DateTime.UtcNow)
@@ -69,6 +71,8 @@ public record ActualizarEventoRequest
 
     [Range(0, int.MaxValue, ErrorMessage = "El minimo de respuestas no puede ser negativo")]
     public int ConsueloMinRespuestas { get; init; }
+
+    public bool? CatalogoHabilitado { get; init; }
 }
 
 public record CambiarEstadoRequest
@@ -94,10 +98,14 @@ public record EventoResponse(
     int ConsueloMinRespuestas,
     DateTime CreatedAt,
     DateTime UpdatedAt,
-    bool PreguntasCongeladas = false)
+    bool PreguntasCongeladas = false,
+    bool CatalogoHabilitado = false)
 {
     [JsonPropertyName("preguntas_congeladas")]
     public bool PreguntasCongeladasSnake => PreguntasCongeladas;
+
+    [JsonPropertyName("catalogo_habilitado")]
+    public bool CatalogoHabilitadoSnake => CatalogoHabilitado;
 }
 
 public record EventoListResponse(
