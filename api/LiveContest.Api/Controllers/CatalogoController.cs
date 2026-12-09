@@ -16,11 +16,13 @@ public class CatalogoController : ControllerBase
 {
     private readonly ApplicationDbContext _db;
     private readonly IMetricaCatalogoService _metricaService;
+    private readonly IImageStorageService _storage;
 
-    public CatalogoController(ApplicationDbContext db, IMetricaCatalogoService metricaService)
+    public CatalogoController(ApplicationDbContext db, IMetricaCatalogoService metricaService, IImageStorageService storage)
     {
         _db = db;
         _metricaService = metricaService;
+        _storage = storage;
     }
 
     private int? GetOrganizadorIdClaim()
@@ -108,18 +110,60 @@ public class CatalogoController : ControllerBase
         }
 
         var total = await query.CountAsync(ct);
-        var items = await query
+        var elementosPage = await query
             .OrderBy(e => e.Posicion ?? int.MaxValue)
             .ThenByDescending(e => e.Id)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
-            .Select(e => new
+            .ToListAsync(ct);
+
+        var elementoIds = elementosPage.Select(e => e.Id).ToList();
+        var mediaList = elementoIds.Count > 0
+            ? await _db.MediaAssets.IgnoreQueryFilters().AsNoTracking()
+                .Where(m => m.Tipo == "elemento" && m.EntidadId.HasValue && elementoIds.Contains(m.EntidadId.Value))
+                .ToListAsync(ct)
+            : new List<MediaAsset>();
+        var mediaLookup = mediaList.GroupBy(m => m.EntidadId!.Value).ToDictionary(g => g.Key, g => g.OrderBy(a => a.Posicion ?? int.MaxValue).ThenBy(a => a.CreatedAt).ToList());
+
+        var items = elementosPage.Select(e =>
+        {
+            IReadOnlyList<MediaAsset> assets = mediaLookup.TryGetValue(e.Id, out var lst) ? lst : Array.Empty<MediaAsset>();
+            var resolvedImagenes = new List<string>();
+            // Media assets: prefer thumb/webp for catalog (mobile optimization)
+            foreach (var a in assets)
+            {
+                string? url = null;
+                if (a.Fuente == "minio" && a.Variantes != null && a.Variantes.Count > 0)
+                {
+                    if (a.Variantes.TryGetValue("thumb", out var tk)) url = _storage.GetPublicUrl(tk);
+                    else if (a.Variantes.TryGetValue("webp", out var wk)) url = _storage.GetPublicUrl(wk);
+                    else if (a.Variantes.TryGetValue("original", out var ok)) url = _storage.GetPublicUrl(ok);
+                    else url = _storage.GetPublicUrl(a.Variantes.Values.First());
+                }
+                else if (!string.IsNullOrWhiteSpace(a.UrlExterna)) url = a.UrlExterna;
+                else if (!string.IsNullOrWhiteSpace(a.ObjectKey)) url = _storage.GetPublicUrl(a.ObjectKey!);
+                if (!string.IsNullOrWhiteSpace(url)) resolvedImagenes.Add(url!);
+            }
+            // Fallback to legacy jsonb if no media, or combine deduped legacy
+            var legacy = e.Imagenes ?? new List<string>();
+            if (resolvedImagenes.Count == 0)
+            {
+                resolvedImagenes.AddRange(legacy);
+            }
+            else
+            {
+                var set = new HashSet<string>(resolvedImagenes);
+                foreach (var l in legacy)
+                    if (!set.Contains(l)) resolvedImagenes.Add(l);
+            }
+
+            return new
             {
                 e.Id,
                 organizador_id = e.OrganizadorId,
                 e.Nombre,
                 e.Descripcion,
-                e.Imagenes,
+                Imagenes = resolvedImagenes,
                 e.Precio,
                 e.Moneda,
                 enlace_ext = e.EnlaceExt,
@@ -127,8 +171,8 @@ public class CatalogoController : ControllerBase
                 e.Posicion,
                 e.Estado,
                 created_at = e.CreatedAt
-            })
-            .ToListAsync(ct);
+            };
+        }).ToList();
 
         return Ok(new { items, total, page, pageSize });
     }

@@ -3,6 +3,7 @@ using LiveContest.Core.Exceptions;
 using LiveContest.Core.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace LiveContest.Api.Controllers;
 
@@ -12,10 +13,25 @@ namespace LiveContest.Api.Controllers;
 public class PreguntasController : ControllerBase
 {
     private readonly IPreguntaService _service;
+    private readonly IMediaService _mediaService;
 
-    public PreguntasController(IPreguntaService service)
+    public PreguntasController(IPreguntaService service, IMediaService mediaService)
     {
         _service = service;
+        _mediaService = mediaService;
+    }
+
+    private int? GetOrganizadorIdClaim()
+    {
+        var raw = User.FindFirst("organizador_id")?.Value;
+        return int.TryParse(raw, out var id) ? id : null;
+    }
+
+    private bool EsPlatformAdmin()
+    {
+        return User.IsInRole("PlatformAdmin") ||
+               string.Equals(User.FindFirst("role")?.Value, "PlatformAdmin", StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(User.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value, "PlatformAdmin", StringComparison.OrdinalIgnoreCase);
     }
 
     [HttpPost]
@@ -108,6 +124,79 @@ public class PreguntasController : ControllerBase
         catch (ArchivoMuyGrandeException ex)
         {
             return BadRequest(new ApiError("archivo_muy_grande", ex.Message));
+        }
+    }
+
+    // --- Imagen de pregunta (MinIO) ---
+
+    [HttpPost("{preguntaId:int}/imagen")]
+    [EnableRateLimiting(RateLimitPolicies.MediaUpload)]
+    [RequestSizeLimit(11 * 1024 * 1024)]
+    public async Task<IActionResult> SubirImagen(int preguntaId, IFormFile? file, CancellationToken ct)
+    {
+        var organizadorId = GetOrganizadorIdClaim();
+        var isAdmin = EsPlatformAdmin();
+        if (organizadorId == null && !isAdmin)
+            return Unauthorized(new ApiError("no_autenticado", "Organizador no autenticado"));
+        var efectivoId = organizadorId ?? 0;
+
+        // file can be via Form.Files as well
+        if (file == null && Request.HasFormContentType && Request.Form.Files.Count > 0)
+            file = Request.Form.Files[0];
+
+        if (file == null || file.Length == 0)
+            return BadRequest(new ApiError("imagen_no_valida", "Archivo requerido"));
+
+        try
+        {
+            await _mediaService.SubirImagenPreguntaAsync(efectivoId, preguntaId, file, isAdmin, ct);
+            var pregunta = await _service.ObtenerPorIdAsync(preguntaId, ct);
+            if (pregunta == null) return NotFound(new ApiError("no_encontrado", "Pregunta no encontrada"));
+            return Ok(pregunta);
+        }
+        catch (PreguntaNoEncontradaException)
+        {
+            return NotFound(new ApiError("no_encontrado", "Pregunta no encontrada"));
+        }
+        catch (ArchivoMuyGrandeException ex)
+        {
+            return BadRequest(new ApiError("imagen_muy_grande", ex.Message));
+        }
+        catch (FormatoInvalidoException ex) when (ex.Message.Contains("tipo_no_soportado"))
+        {
+            return BadRequest(new ApiError("tipo_no_soportado", ex.Message));
+        }
+        catch (FormatoInvalidoException ex) when (ex.Message.Contains("imagen_muy_grande"))
+        {
+            return BadRequest(new ApiError("imagen_muy_grande", ex.Message));
+        }
+        catch (FormatoInvalidoException ex) when (ex.Message.Contains("imagen_no_valida"))
+        {
+            return BadRequest(new ApiError("imagen_no_valida", ex.Message));
+        }
+        catch (FormatoInvalidoException ex)
+        {
+            return BadRequest(new ApiError("imagen_invalida", ex.Message));
+        }
+    }
+
+    [HttpDelete("{preguntaId:int}/imagen")]
+    public async Task<IActionResult> EliminarImagen(int preguntaId, CancellationToken ct)
+    {
+        var organizadorId = GetOrganizadorIdClaim();
+        var isAdmin = EsPlatformAdmin();
+        if (organizadorId == null && !isAdmin)
+            return Unauthorized(new ApiError("no_autenticado", "Organizador no autenticado"));
+        var efectivoId = organizadorId ?? 0;
+
+        try
+        {
+            await _mediaService.EliminarImagenPreguntaAsync(efectivoId, preguntaId, isAdmin, ct);
+            return NoContent();
+        }
+        catch (PreguntaNoEncontradaException)
+        {
+            return NotFound(new ApiError("no_encontrado", "Pregunta no encontrada"));
         }
     }
 }

@@ -182,4 +182,46 @@ internal static class TestData
 
     public static Task<HttpResponseMessage> ExportarMetricasConRespuestaAsync(HttpClient authClient, int eventoId, string format = "csv")
         => TestAuthHelper.ExportarMetricasConRespuestaAsync(authClient, eventoId, format);
+
+    // --- Delegados media (task 5.1) ---
+    public static byte[] GenerarJpegValido(int ancho = 100, int alto = 100) => TestAuthHelper.GenerarJpegValido(ancho, alto);
+    public static byte[] GenerarPngValido() => TestAuthHelper.GenerarPngValido();
+    public static byte[] GenerarWebPValido() => TestAuthHelper.GenerarWebPValido();
+
+    public static Task<HttpResponseMessage> SubirMediaConRespuestaAsync(HttpClient authClient, byte[] fileBytes, string fileName, string contentType, string tipo, int? entidadId = null)
+        => TestAuthHelper.SubirMediaConRespuestaAsync(authClient, fileBytes, fileName, contentType, tipo, entidadId);
+    public static Task<JsonElement> SubirMediaAsync(HttpClient authClient, byte[] fileBytes, string fileName, string contentType, string tipo, int? entidadId = null)
+        => TestAuthHelper.SubirMediaAsync(authClient, fileBytes, fileName, contentType, tipo, entidadId);
+
+    public static Task<HttpResponseMessage> ListarMediaConRespuestaAsync(HttpClient authClient, string? tipo = null, int? entidadId = null, string? buscar = null, int page = 1, int pageSize = 20)
+        => TestAuthHelper.ListarMediaConRespuestaAsync(authClient, tipo, entidadId, buscar, page, pageSize);
+    public static Task<JsonElement> ListarMediaAsync(HttpClient authClient, string? tipo = null, int? entidadId = null, string? buscar = null, int page = 1, int pageSize = 20)
+        => TestAuthHelper.ListarMediaAsync(authClient, tipo, entidadId, buscar, page, pageSize);
+
+    public static Task<HttpResponseMessage> EliminarMediaConRespuestaAsync(HttpClient authClient, int mediaId)
+        => TestAuthHelper.EliminarMediaConRespuestaAsync(authClient, mediaId);
+    public static Task EliminarMediaAsync(HttpClient authClient, int mediaId)
+        => TestAuthHelper.EliminarMediaAsync(authClient, mediaId);
+
+    public static Task<HttpResponseMessage> SubirImagenAElementoConRespuestaAsync(HttpClient authClient, int elementoId, byte[] fileBytes, string fileName, string contentType)
+        => TestAuthHelper.SubirImagenAElementoConRespuestaAsync(authClient, elementoId, fileBytes, fileName, contentType);
+    public static Task<JsonElement> SubirImagenAElementoAsync(HttpClient authClient, int elementoId, byte[] fileBytes, string fileName, string contentType)
+        => TestAuthHelper.SubirImagenAElementoAsync(authClient, elementoId, fileBytes, fileName, contentType);
+
+    public static Task<JsonElement> CrearElementoConImagenAsync(HttpClient authClient, byte[] fileBytes, string fileName, string contentType, string? nombre = null, string? categoria = null, List<string>? imagenes = null)
+        => TestAuthHelper.CrearElementoConImagenAsync(authClient, fileBytes, fileName, contentType, nombre, categoria, imagenes);
+
+    public static Task<HttpResponseMessage> SubirImagenAPreguntaConRespuestaAsync(HttpClient authClient, int preguntaId, byte[] fileBytes, string fileName, string contentType)
+        => TestAuthHelper.SubirImagenAPreguntaConRespuestaAsync(authClient, preguntaId, fileBytes, fileName, contentType);
+    public static Task<JsonElement> SubirImagenAPreguntaAsync(HttpClient authClient, int preguntaId, byte[] fileBytes, string fileName, string contentType)
+        => TestAuthHelper.SubirImagenAPreguntaAsync(authClient, preguntaId, fileBytes, fileName, contentType);
+
+    public static Task<HttpResponseMessage> EliminarImagenPreguntaConRespuestaAsync(HttpClient authClient, int preguntaId)
+        => TestAuthHelper.EliminarImagenPreguntaConRespuestaAsync(authClient, preguntaId);
+    public static Task<HttpResponseMessage> ReordenarImagenesConRespuestaAsync(HttpClient authClient, int elementoId, List<int> mediaIds)
+        => TestAuthHelper.ReordenarImagenesConRespuestaAsync(authClient, elementoId, mediaIds);
+    public static Task<JsonElement> ReordenarImagenesAsync(HttpClient authClient, int elementoId, List<int> mediaIds)
+        => TestAuthHelper.ReordenarImagenesAsync(authClient, elementoId, mediaIds);
+    public static Task<JsonElement> ObtenerMediaAsync(HttpClient authClient, int mediaId)
+        => TestAuthHelper.ObtenerMediaAsync(authClient, mediaId);
 }

@@ -14,12 +14,14 @@ public class ElementoService : IElementoService
     private readonly ApplicationDbContext _db;
     private readonly ICurrentOrganizadorAccessor _currentOrganizador;
     private readonly IHttpContextAccessor _httpContextAccessor;
+    private readonly IImageStorageService _storage;
 
-    public ElementoService(ApplicationDbContext db, ICurrentOrganizadorAccessor currentOrganizador, IHttpContextAccessor httpContextAccessor)
+    public ElementoService(ApplicationDbContext db, ICurrentOrganizadorAccessor currentOrganizador, IHttpContextAccessor httpContextAccessor, IImageStorageService storage)
     {
         _db = db;
         _currentOrganizador = currentOrganizador;
         _httpContextAccessor = httpContextAccessor;
+        _storage = storage;
     }
 
     private bool EsPlatformAdmin()
@@ -98,7 +100,7 @@ public class ElementoService : IElementoService
         }
     }
 
-    private static ElementoResponse Map(Elemento e) => new(
+    private static ElementoResponse MapBasic(Elemento e) => new(
         e.Id,
         e.OrganizadorId,
         e.Nombre,
@@ -111,6 +113,73 @@ public class ElementoService : IElementoService
         e.Posicion,
         e.Estado ?? "activo",
         e.CreatedAt);
+
+    private ElementoResponse Map(Elemento e) => MapWithMedia(e, Array.Empty<MediaAsset>());
+
+    private ElementoResponse MapWithMedia(Elemento e, IReadOnlyList<MediaAsset> assets)
+    {
+        var ordered = assets.OrderBy(a => a.Posicion ?? int.MaxValue).ThenBy(a => a.CreatedAt).ToList();
+        var resolvedUrls = new List<string>();
+        var detalle = new List<LiveContest.Core.DTOs.Media.MediaResponse>();
+
+        foreach (var a in ordered)
+        {
+            string? url = null;
+            Dictionary<string, string>? variantesUrls = null;
+            if (a.Variantes != null)
+                variantesUrls = a.Variantes.ToDictionary(kv => kv.Key, kv => _storage.GetPublicUrl(kv.Value));
+
+            if (a.Fuente == "minio" && a.Variantes != null && a.Variantes.Count > 0)
+            {
+                if (a.Variantes.TryGetValue("webp", out var wk)) url = _storage.GetPublicUrl(wk);
+                else if (a.Variantes.TryGetValue("thumb", out var tk)) url = _storage.GetPublicUrl(tk);
+                else if (a.Variantes.TryGetValue("original", out var ok)) url = _storage.GetPublicUrl(ok);
+                else url = _storage.GetPublicUrl(a.Variantes.Values.First());
+            }
+            else if (!string.IsNullOrWhiteSpace(a.UrlExterna))
+            {
+                url = a.UrlExterna;
+            }
+            else if (!string.IsNullOrWhiteSpace(a.ObjectKey))
+            {
+                url = _storage.GetPublicUrl(a.ObjectKey);
+            }
+
+            if (!string.IsNullOrWhiteSpace(url))
+                resolvedUrls.Add(url!);
+
+            // detalle
+            string? urlPublica = url;
+            // if variante urls exist, variantesUrls already; else urlPublica is same
+            detalle.Add(new LiveContest.Core.DTOs.Media.MediaResponse(
+                a.Id, a.OrganizadorId, a.Tipo, a.EntidadId, a.Fuente, a.ObjectKey, a.UrlExterna,
+                variantesUrls, a.MimeType, a.TamanoBytes, a.Ancho, a.Alto, urlPublica, a.CreatedAt));
+        }
+
+        // Combine legacy Imagenes if not already present (dedupe)
+        var set = new HashSet<string>(resolvedUrls);
+        foreach (var legacy in e.Imagenes)
+        {
+            if (!set.Contains(legacy))
+                resolvedUrls.Add(legacy);
+        }
+
+        IReadOnlyList<LiveContest.Core.DTOs.Media.MediaResponse>? detalleRo = detalle.Count > 0 ? detalle : null;
+        return new ElementoResponse(
+            e.Id,
+            e.OrganizadorId,
+            e.Nombre,
+            e.Descripcion,
+            resolvedUrls.AsReadOnly(),
+            e.Precio,
+            e.Moneda,
+            e.EnlaceExt,
+            e.Categoria,
+            e.Posicion,
+            e.Estado ?? "activo",
+            e.CreatedAt,
+            detalleRo);
+    }
 
     public async Task<ElementoResponse> CrearAsync(CrearElementoRequest request, CancellationToken ct = default)
     {
@@ -201,7 +270,18 @@ public class ElementoService : IElementoService
             .Take(pageSize)
             .ToListAsync(ct);
 
-        return new ElementoListResponse(items.Select(Map).ToList(), total, page, pageSize);
+        // Batch fetch MediaAssets for these elementos
+        var ids = items.Select(i => i.Id).ToList();
+        IQueryable<MediaAsset> mediaQuery = EsPlatformAdmin()
+            ? _db.MediaAssets.IgnoreQueryFilters().AsNoTracking()
+            : _db.MediaAssets.AsNoTracking();
+        var medias = ids.Count > 0
+            ? await mediaQuery.Where(m => m.Tipo == "elemento" && m.EntidadId.HasValue && ids.Contains(m.EntidadId.Value)).ToListAsync(ct)
+            : new List<MediaAsset>();
+        var lookup = medias.GroupBy(m => m.EntidadId!.Value).ToDictionary(g => g.Key, g => (IReadOnlyList<MediaAsset>)g.ToList());
+
+        var mapped = items.Select(e => lookup.TryGetValue(e.Id, out var lst) ? MapWithMedia(e, lst) : Map(e)).ToList();
+        return new ElementoListResponse(mapped, total, page, pageSize);
     }
 
     public async Task<ElementoResponse?> ObtenerPorIdAsync(int id, CancellationToken ct = default)
@@ -211,7 +291,13 @@ public class ElementoService : IElementoService
             : _db.Elementos.AsNoTracking();
 
         var elemento = await query.FirstOrDefaultAsync(e => e.Id == id, ct);
-        return elemento is null ? null : Map(elemento);
+        if (elemento is null) return null;
+
+        IQueryable<MediaAsset> mediaQuery = EsPlatformAdmin()
+            ? _db.MediaAssets.IgnoreQueryFilters().AsNoTracking()
+            : _db.MediaAssets.AsNoTracking();
+        var medias = await mediaQuery.Where(m => m.Tipo == "elemento" && m.EntidadId == id).ToListAsync(ct);
+        return MapWithMedia(elemento, medias);
     }
 
     public async Task<ElementoResponse?> ActualizarAsync(int id, ActualizarElementoRequest request, CancellationToken ct = default)
@@ -342,7 +428,12 @@ public class ElementoService : IElementoService
 
         elemento.UpdatedAt = DateTime.UtcNow;
         await _db.SaveChangesAsync(ct);
-        return Map(elemento);
+        // Reload medias for response
+        IQueryable<MediaAsset> mediaRelQuery = EsPlatformAdmin()
+            ? _db.MediaAssets.IgnoreQueryFilters().AsNoTracking()
+            : _db.MediaAssets.AsNoTracking();
+        var relMedias = await mediaRelQuery.Where(m => m.Tipo == "elemento" && m.EntidadId == id).ToListAsync(ct);
+        return MapWithMedia(elemento, relMedias);
     }
 
     public async Task<bool> EliminarAsync(int id, CancellationToken ct = default)

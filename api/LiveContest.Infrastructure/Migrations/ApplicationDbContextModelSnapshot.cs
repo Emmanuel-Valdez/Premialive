@@ -308,6 +308,71 @@ namespace LiveContest.Infrastructure.Migrations
                     b.ToTable("Favoritos");
                 });
 
+            modelBuilder.Entity("LiveContest.Core.Entities.MediaAsset", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int?>("Alto")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("Ancho")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("EntidadId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Fuente")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("MimeType")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("ObjectKey")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)");
+
+                    b.Property<int>("OrganizadorId")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("Posicion")
+                        .HasColumnType("integer");
+
+                    b.Property<long?>("TamanoBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Tipo")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<string>("UrlExterna")
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)");
+
+                    b.Property<Dictionary<string, string>>("Variantes")
+                        .HasColumnType("jsonb");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrganizadorId");
+
+                    b.HasIndex("OrganizadorId", "Tipo");
+
+                    b.HasIndex("Tipo", "EntidadId");
+
+                    b.ToTable("MediaAssets");
+                });
+
             modelBuilder.Entity("LiveContest.Core.Entities.Organizador", b =>
                 {
                     b.Property<int>("Id")
@@ -462,9 +527,16 @@ namespace LiveContest.Infrastructure.Migrations
                     b.Property<string>("Explicacion")
                         .HasColumnType("text");
 
+                    b.Property<string>("ImagenObjectKey")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)");
+
                     b.Property<string>("ImagenUrl")
                         .HasMaxLength(2048)
                         .HasColumnType("character varying(2048)");
+
+                    b.Property<Dictionary<string, string>>("ImagenVariantes")
+                        .HasColumnType("jsonb");
 
                     b.PrimitiveCollection<List<string>>("Opciones")
                         .IsRequired()
@@ -845,6 +917,17 @@ namespace LiveContest.Infrastructure.Migrations
                     b.Navigation("Evento");
 
                     b.Navigation("Participante");
+                });
+
+            modelBuilder.Entity("LiveContest.Core.Entities.MediaAsset", b =>
+                {
+                    b.HasOne("LiveContest.Core.Entities.Organizador", "Organizador")
+                        .WithMany()
+                        .HasForeignKey("OrganizadorId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Organizador");
                 });
 
             modelBuilder.Entity("LiveContest.Core.Entities.Organizador", b =>

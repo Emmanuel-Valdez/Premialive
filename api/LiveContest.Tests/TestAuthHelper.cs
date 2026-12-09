@@ -479,4 +479,192 @@ internal static class TestAuthHelper
         // not EnsureSuccess, caller checks 204/409
         return await TestData.ReadJson(resp);
     }
+
+    // --- Helpers de media (task 5.1) ---
+
+    public static byte[] GenerarJpegValido(int ancho = 100, int alto = 100)
+    {
+        ancho = Math.Clamp(ancho, 10, 4000);
+        alto = Math.Clamp(alto, 10, 4000);
+        using var img = new SixLabors.ImageSharp.Image<SixLabors.ImageSharp.PixelFormats.Rgba32>(ancho, alto);
+        img.ProcessPixelRows(accessor =>
+        {
+            for (int y = 0; y < accessor.Height; y++)
+            {
+                var row = accessor.GetRowSpan(y);
+                for (int x = 0; x < row.Length; x++) row[x] = new SixLabors.ImageSharp.PixelFormats.Rgba32(120, 180, 200, 255);
+            }
+        });
+        using var ms = new MemoryStream();
+        img.Save(ms, new SixLabors.ImageSharp.Formats.Jpeg.JpegEncoder { Quality = 80 });
+        return ms.ToArray();
+    }
+
+    public static byte[] GenerarPngValido(int ancho = 100, int alto = 100)
+    {
+        ancho = Math.Clamp(ancho, 10, 4000);
+        alto = Math.Clamp(alto, 10, 4000);
+        using var img = new SixLabors.ImageSharp.Image<SixLabors.ImageSharp.PixelFormats.Rgba32>(ancho, alto);
+        img.ProcessPixelRows(accessor =>
+        {
+            for (int y = 0; y < accessor.Height; y++)
+            {
+                var row = accessor.GetRowSpan(y);
+                for (int x = 0; x < row.Length; x++) row[x] = new SixLabors.ImageSharp.PixelFormats.Rgba32(100, 150, 100, 255);
+            }
+        });
+        using var ms = new MemoryStream();
+        img.Save(ms, new SixLabors.ImageSharp.Formats.Png.PngEncoder());
+        return ms.ToArray();
+    }
+
+    public static byte[] GenerarWebPValido(int ancho = 100, int alto = 100)
+    {
+        ancho = Math.Clamp(ancho, 10, 4000);
+        alto = Math.Clamp(alto, 10, 4000);
+        using var img = new SixLabors.ImageSharp.Image<SixLabors.ImageSharp.PixelFormats.Rgba32>(ancho, alto);
+        img.ProcessPixelRows(accessor =>
+        {
+            for (int y = 0; y < accessor.Height; y++)
+            {
+                var row = accessor.GetRowSpan(y);
+                for (int x = 0; x < row.Length; x++) row[x] = new SixLabors.ImageSharp.PixelFormats.Rgba32(180, 120, 120, 255);
+            }
+        });
+        using var ms = new MemoryStream();
+        img.Save(ms, new SixLabors.ImageSharp.Formats.Webp.WebpEncoder { Quality = 80 });
+        return ms.ToArray();
+    }
+
+    public static async Task<System.Net.Http.HttpResponseMessage> SubirMediaConRespuestaAsync(HttpClient authClient, byte[] fileBytes, string fileName, string contentType, string tipo, int? entidadId = null)
+    {
+        using var form = new System.Net.Http.MultipartFormDataContent();
+        var fileContent = new System.Net.Http.ByteArrayContent(fileBytes);
+        fileContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(contentType);
+        form.Add(fileContent, "file", fileName);
+        form.Add(new System.Net.Http.StringContent(tipo), "tipo");
+        if (entidadId.HasValue)
+            form.Add(new System.Net.Http.StringContent(entidadId.Value.ToString()), "entidad_id");
+        return await authClient.PostAsync("/api/media/upload", form);
+    }
+
+    public static async Task<System.Text.Json.JsonElement> SubirMediaAsync(HttpClient authClient, byte[] fileBytes, string fileName, string contentType, string tipo, int? entidadId = null)
+    {
+        var resp = await SubirMediaConRespuestaAsync(authClient, fileBytes, fileName, contentType, tipo, entidadId);
+        var body = await resp.Content.ReadAsStringAsync();
+        if (!resp.IsSuccessStatusCode)
+            throw new InvalidOperationException($"SubirMedia fallo {(int)resp.StatusCode} {body} file={fileName} tipo={tipo} entidadId={entidadId}");
+        return System.Text.Json.JsonDocument.Parse(body).RootElement.Clone();
+    }
+
+    public static async Task<System.Net.Http.HttpResponseMessage> ListarMediaConRespuestaAsync(HttpClient authClient, string? tipo = null, int? entidadId = null, string? buscar = null, int page = 1, int pageSize = 20)
+    {
+        var url = $"/api/media?page={page}&pageSize={pageSize}";
+        if (!string.IsNullOrWhiteSpace(tipo)) url += $"&tipo={Uri.EscapeDataString(tipo)}";
+        if (entidadId.HasValue) url += $"&entidad_id={entidadId.Value}";
+        if (!string.IsNullOrWhiteSpace(buscar)) url += $"&buscar={Uri.EscapeDataString(buscar)}";
+        return await authClient.GetAsync(url);
+    }
+
+    public static async Task<System.Text.Json.JsonElement> ListarMediaAsync(HttpClient authClient, string? tipo = null, int? entidadId = null, string? buscar = null, int page = 1, int pageSize = 20)
+    {
+        var resp = await ListarMediaConRespuestaAsync(authClient, tipo, entidadId, buscar, page, pageSize);
+        resp.EnsureSuccessStatusCode();
+        return await TestData.ReadJson(resp);
+    }
+
+    public static async Task<System.Net.Http.HttpResponseMessage> EliminarMediaConRespuestaAsync(HttpClient authClient, int mediaId)
+    {
+        return await authClient.DeleteAsync($"/api/media/{mediaId}");
+    }
+
+    public static async Task EliminarMediaAsync(HttpClient authClient, int mediaId)
+    {
+        var resp = await EliminarMediaConRespuestaAsync(authClient, mediaId);
+        var body = await resp.Content.ReadAsStringAsync();
+        if (resp.StatusCode != System.Net.HttpStatusCode.NoContent)
+            throw new InvalidOperationException($"EliminarMedia fallo {(int)resp.StatusCode} {body} mediaId={mediaId}");
+    }
+
+    // Alias requerido por spec: EliminarMediaAsync ya existe como Task sin retorno; provee wrapper con HttpResponseMessage si se necesita verificar 404
+    public static Task<System.Net.Http.HttpResponseMessage> EliminarMediaAsyncConRespuesta(HttpClient authClient, int mediaId)
+        => EliminarMediaConRespuestaAsync(authClient, mediaId);
+
+    public static async Task<System.Net.Http.HttpResponseMessage> SubirImagenAElementoConRespuestaAsync(HttpClient authClient, int elementoId, byte[] fileBytes, string fileName, string contentType)
+    {
+        using var form = new System.Net.Http.MultipartFormDataContent();
+        var fileContent = new System.Net.Http.ByteArrayContent(fileBytes);
+        fileContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(contentType);
+        form.Add(fileContent, "file", fileName);
+        return await authClient.PostAsync($"/api/elementos/{elementoId}/imagenes", form);
+    }
+
+    public static async Task<System.Text.Json.JsonElement> SubirImagenAElementoAsync(HttpClient authClient, int elementoId, byte[] fileBytes, string fileName, string contentType)
+    {
+        var resp = await SubirImagenAElementoConRespuestaAsync(authClient, elementoId, fileBytes, fileName, contentType);
+        var body = await resp.Content.ReadAsStringAsync();
+        if (!resp.IsSuccessStatusCode)
+            throw new InvalidOperationException($"SubirImagenAElemento fallo {(int)resp.StatusCode} {body} elementoId={elementoId}");
+        return System.Text.Json.JsonDocument.Parse(body).RootElement.Clone();
+    }
+
+    public static async Task<System.Text.Json.JsonElement> CrearElementoConImagenAsync(HttpClient authClient, byte[] fileBytes, string fileName, string contentType, string? nombre = null, string? categoria = null, List<string>? imagenes = null)
+    {
+        var creado = await CrearElementoAsync(authClient, nombre, categoria: categoria, imagenes: imagenes);
+        int elementoId = 0;
+        if (creado.TryGetProperty("id", out var idEl)) elementoId = idEl.GetInt32();
+        else if (creado.TryGetProperty("Id", out var idEl2)) elementoId = idEl2.GetInt32();
+        else throw new InvalidOperationException($"CrearElementoConImagen: no se obtuvo id de {creado}");
+
+        var mediaJson = await SubirImagenAElementoAsync(authClient, elementoId, fileBytes, fileName, contentType);
+        // Retorna elemento actualizado (GET) para verificar imagenes resueltas
+        var getResp = await authClient.GetAsync($"/api/elementos/{elementoId}");
+        getResp.EnsureSuccessStatusCode();
+        return await TestData.ReadJson(getResp);
+    }
+
+    public static async Task<System.Net.Http.HttpResponseMessage> SubirImagenAPreguntaConRespuestaAsync(HttpClient authClient, int preguntaId, byte[] fileBytes, string fileName, string contentType)
+    {
+        using var form = new System.Net.Http.MultipartFormDataContent();
+        var fileContent = new System.Net.Http.ByteArrayContent(fileBytes);
+        fileContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(contentType);
+        form.Add(fileContent, "file", fileName);
+        return await authClient.PostAsync($"/api/preguntas/{preguntaId}/imagen", form);
+    }
+
+    public static async Task<System.Text.Json.JsonElement> SubirImagenAPreguntaAsync(HttpClient authClient, int preguntaId, byte[] fileBytes, string fileName, string contentType)
+    {
+        var resp = await SubirImagenAPreguntaConRespuestaAsync(authClient, preguntaId, fileBytes, fileName, contentType);
+        var body = await resp.Content.ReadAsStringAsync();
+        if (!resp.IsSuccessStatusCode)
+            throw new InvalidOperationException($"SubirImagenAPregunta fallo {(int)resp.StatusCode} {body} preguntaId={preguntaId}");
+        return System.Text.Json.JsonDocument.Parse(body).RootElement.Clone();
+    }
+
+    public static async Task<System.Net.Http.HttpResponseMessage> EliminarImagenPreguntaConRespuestaAsync(HttpClient authClient, int preguntaId)
+    {
+        return await authClient.DeleteAsync($"/api/preguntas/{preguntaId}/imagen");
+    }
+
+    public static async Task<System.Net.Http.HttpResponseMessage> ReordenarImagenesConRespuestaAsync(HttpClient authClient, int elementoId, List<int> mediaIds)
+    {
+        var payload = new { media_ids = mediaIds };
+        return await authClient.PutAsJsonAsync($"/api/elementos/{elementoId}/imagenes/orden", payload);
+    }
+
+    public static async Task<System.Text.Json.JsonElement> ReordenarImagenesAsync(HttpClient authClient, int elementoId, List<int> mediaIds)
+    {
+        var resp = await ReordenarImagenesConRespuestaAsync(authClient, elementoId, mediaIds);
+        var body = await resp.Content.ReadAsStringAsync();
+        if (!resp.IsSuccessStatusCode)
+            throw new InvalidOperationException($"ReordenarImagenes fallo {(int)resp.StatusCode} {body}");
+        return System.Text.Json.JsonDocument.Parse(body).RootElement.Clone();
+    }
+
+    public static async Task<System.Text.Json.JsonElement> ObtenerMediaAsync(HttpClient authClient, int mediaId)
+    {
+        var resp = await authClient.GetAsync($"/api/media/{mediaId}");
+        resp.EnsureSuccessStatusCode();
+        return await TestData.ReadJson(resp);
+    }
 }

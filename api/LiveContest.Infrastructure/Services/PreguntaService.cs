@@ -13,15 +13,18 @@ public class PreguntaService : IPreguntaService
     private readonly ApplicationDbContext _db;
     private readonly ICurrentOrganizadorAccessor _currentOrganizador;
     private readonly IHttpContextAccessor _httpContextAccessor;
+    private readonly IImageStorageService _storage;
 
     public PreguntaService(
         ApplicationDbContext db,
         ICurrentOrganizadorAccessor currentOrganizador,
-        IHttpContextAccessor httpContextAccessor)
+        IHttpContextAccessor httpContextAccessor,
+        IImageStorageService storage)
     {
         _db = db;
         _currentOrganizador = currentOrganizador;
         _httpContextAccessor = httpContextAccessor;
+        _storage = storage;
     }
 
     private bool EsPlatformAdmin()
@@ -56,19 +59,43 @@ public class PreguntaService : IPreguntaService
         return estado.Trim().ToLowerInvariant();
     }
 
-    private static PreguntaResponse Map(Pregunta p) => new(
-        p.Id,
-        p.OrganizadorId,
-        p.Enunciado,
-        p.Opciones.ToList().AsReadOnly(),
-        p.CorrectaIdx,
-        p.Categoria,
-        p.Dificultad,
-        p.Estado,
-        p.Explicacion,
-        p.ImagenUrl,
-        p.CreatedAt,
-        p.UpdatedAt);
+    private string ResolverImagenUrl(Pregunta p)
+    {
+        if (p.ImagenVariantes != null && p.ImagenVariantes.Count > 0)
+        {
+            if (p.ImagenVariantes.TryGetValue("webp", out var wk)) return _storage.GetPublicUrl(wk);
+            if (p.ImagenVariantes.TryGetValue("thumb", out var tk)) return _storage.GetPublicUrl(tk);
+            if (p.ImagenVariantes.TryGetValue("original", out var ok)) return _storage.GetPublicUrl(ok);
+            return _storage.GetPublicUrl(p.ImagenVariantes.Values.First());
+        }
+        if (!string.IsNullOrWhiteSpace(p.ImagenObjectKey))
+            return _storage.GetPublicUrl(p.ImagenObjectKey!);
+        return p.ImagenUrl ?? string.Empty;
+    }
+
+    private PreguntaResponse Map(Pregunta p)
+    {
+        var imagenUrlResuelta = ResolverImagenUrl(p);
+        // If neither minio nor externa, return null to keep DTO nullable
+        string? imagenUrlFinal = string.IsNullOrWhiteSpace(imagenUrlResuelta) ? null : imagenUrlResuelta;
+        // Preserve null if no image at all
+        if (p.ImagenUrl == null && p.ImagenObjectKey == null && (p.ImagenVariantes == null || p.ImagenVariantes.Count == 0))
+            imagenUrlFinal = null;
+
+        return new(
+            p.Id,
+            p.OrganizadorId,
+            p.Enunciado,
+            p.Opciones.ToList().AsReadOnly(),
+            p.CorrectaIdx,
+            p.Categoria,
+            p.Dificultad,
+            p.Estado,
+            p.Explicacion,
+            imagenUrlFinal,
+            p.CreatedAt,
+            p.UpdatedAt);
+    }
 
     private static EventoPreguntaResponse MapEventoPregunta(EventoPregunta ep) => new(
         ep.PreguntaId,

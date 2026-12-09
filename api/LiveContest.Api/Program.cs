@@ -49,6 +49,7 @@ var jwtAudience = builder.Configuration["JWT_AUDIENCE"] ?? "LiveContest";
 var loginLimit = LeerLimite(builder.Configuration["RATE_LIMIT_LOGIN"], 10);
 var registroLimit = LeerLimite(builder.Configuration["RATE_LIMIT_REGISTRO"], 5);
 var participanteRegistroLimit = LeerLimite(builder.Configuration["RATE_LIMIT_PARTICIPANT_REGISTRO"], 20);
+var mediaUploadLimit = LeerLimite(builder.Configuration["RATE_LIMIT_MEDIA_UPLOAD"], 20);
 
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentOrganizadorAccessor, CurrentOrganizadorAccessor>();
@@ -155,6 +156,16 @@ builder.Services.AddRateLimiter(options =>
                 QueueLimit = 0
             }));
 
+    options.AddPolicy(RateLimitPolicies.MediaUpload, context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            context.Connection.RemoteIpAddress?.ToString() ?? "sin-ip",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = mediaUploadLimit,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            }));
+
     options.OnRejected = (context, _) =>
     {
         var retryAfter = context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var value)
@@ -181,6 +192,16 @@ builder.Services.AddScoped<IPreguntaService, PreguntaService>();
 builder.Services.AddScoped<IElementoService, ElementoService>();
 builder.Services.AddScoped<IFavoritoService, FavoritoService>();
 builder.Services.AddScoped<IMetricaCatalogoService, MetricaCatalogoService>();
+if (builder.Environment.IsEnvironment("Testing"))
+{
+    builder.Services.AddSingleton<IImageStorageService, InMemoryImageStorageService>();
+}
+else
+{
+    builder.Services.AddScoped<IImageStorageService, MinioImageStorageService>();
+}
+builder.Services.AddScoped<IImageProcessingService, ImageSharpProcessingService>();
+builder.Services.AddScoped<IMediaService, MediaService>();
 
 var frontendUrl = builder.Configuration["FRONTEND_URL"] ?? "http://localhost:3000";
 if (frontendUrl == "*" && !builder.Environment.IsDevelopment())
@@ -286,6 +307,17 @@ using (var scope = app.Services.CreateScope())
     }
 
     await SeedData.InicializarAsync(scope.ServiceProvider, app.Configuration);
+
+    try
+    {
+        var storage = scope.ServiceProvider.GetRequiredService<IImageStorageService>();
+        await storage.EnsureBucketExistsAsync();
+    }
+    catch (Exception ex)
+    {
+        var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
+        logger.LogWarning(ex, "No se pudo asegurar bucket de imagenes");
+    }
 }
 
 if (app.Environment.IsDevelopment())

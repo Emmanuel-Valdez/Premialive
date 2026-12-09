@@ -1,3 +1,4 @@
+using System.Text.Json;
 using LiveContest.Core.Entities;
 using LiveContest.Core.Interfaces;
 using Microsoft.AspNetCore.Identity;
@@ -30,6 +31,7 @@ public class ApplicationDbContext : IdentityDbContext
     public DbSet<ElementoImpresion> ElementoImpresiones => Set<ElementoImpresion>();
     public DbSet<ElementoClick> ElementoClicks => Set<ElementoClick>();
     public DbSet<Respuesta> Respuestas => Set<Respuesta>();
+    public DbSet<MediaAsset> MediaAssets => Set<MediaAsset>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -82,6 +84,18 @@ public class ApplicationDbContext : IdentityDbContext
             e.HasIndex(x => x.Dificultad);
             e.HasIndex(x => x.Estado);
             e.Property(x => x.ImagenUrl).HasMaxLength(2048);
+            e.Property(x => x.ImagenObjectKey).HasMaxLength(512);
+            if (Database.ProviderName == "Microsoft.EntityFrameworkCore.InMemory")
+            {
+                e.Property(x => x.ImagenVariantes)
+                    .HasConversion(
+                        v => v == null ? null : JsonSerializer.Serialize(v, (JsonSerializerOptions?)null),
+                        v => string.IsNullOrEmpty(v) ? null : JsonSerializer.Deserialize<Dictionary<string, string>>(v, (JsonSerializerOptions?)null));
+            }
+            else
+            {
+                e.Property(x => x.ImagenVariantes).HasColumnType("jsonb");
+            }
             e.HasOne(x => x.Evento)
                 .WithMany(v => v.Preguntas)
                 .HasForeignKey(x => x.EventoId)
@@ -192,6 +206,34 @@ public class ApplicationDbContext : IdentityDbContext
                 .WithMany(p => p.Respuestas)
                 .HasForeignKey(x => x.PreguntaId)
                 .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<MediaAsset>(e =>
+        {
+            e.Property(x => x.Tipo).IsRequired().HasMaxLength(50);
+            e.Property(x => x.Fuente).IsRequired().HasMaxLength(20);
+            e.Property(x => x.UrlExterna).HasMaxLength(2048);
+            e.Property(x => x.ObjectKey).HasMaxLength(512);
+            e.Property(x => x.MimeType).HasMaxLength(100);
+            if (Database.ProviderName == "Microsoft.EntityFrameworkCore.InMemory")
+            {
+                e.Property(x => x.Variantes)
+                    .HasConversion(
+                        v => v == null ? null : JsonSerializer.Serialize(v, (JsonSerializerOptions?)null),
+                        v => string.IsNullOrEmpty(v) ? null : JsonSerializer.Deserialize<Dictionary<string, string>>(v, (JsonSerializerOptions?)null));
+            }
+            else
+            {
+                e.Property(x => x.Variantes).HasColumnType("jsonb");
+            }
+            e.HasIndex(x => x.OrganizadorId);
+            e.HasIndex(x => new { x.Tipo, x.EntidadId });
+            e.HasIndex(x => new { x.OrganizadorId, x.Tipo });
+            e.HasOne(x => x.Organizador)
+                .WithMany()
+                .HasForeignKey(x => x.OrganizadorId)
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasQueryFilter(x => x.OrganizadorId == CurrentOrganizadorId);
         });
     }
 }

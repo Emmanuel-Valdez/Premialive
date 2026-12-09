@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using System.Text.Json.Serialization;
+using LiveContest.Core.DTOs.Media;
 
 namespace LiveContest.Core.DTOs.Elemento;
 
@@ -208,7 +209,8 @@ public record ElementoResponse(
     string? Categoria,
     int? Posicion,
     string Estado,
-    DateTime CreatedAt);
+    DateTime CreatedAt,
+    [property: JsonPropertyName("imagenes_detalle")] IReadOnlyList<MediaResponse>? ImagenesDetalle = null);
 
 public record ElementoListResponse(
     IReadOnlyList<ElementoResponse> Items,
@@ -224,3 +226,9 @@ public record ImportarElementosResponse(
     int Total,
     int Creados,
     IReadOnlyList<ImportarElementoError> Errores);
+
+public record AsociarMediaRequest
+{
+    [JsonPropertyName("media_id")]
+    public int MediaId { get; init; }
+}

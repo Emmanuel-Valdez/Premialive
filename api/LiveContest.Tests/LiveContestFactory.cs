@@ -1,4 +1,6 @@
+using LiveContest.Core.Interfaces;
 using LiveContest.Infrastructure.Data;
+using LiveContest.Infrastructure.Services;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
@@ -47,6 +49,8 @@ public class LiveContestFactory : WebApplicationFactory<Program>
             services.RemoveAll<ApplicationDbContext>();
             services.AddDbContext<ApplicationDbContext>(options =>
                 options.UseInMemoryDatabase(_dbName));
+            services.RemoveAll<IImageStorageService>();
+            services.AddSingleton<IImageStorageService, InMemoryImageStorageService>();
         });
     }
 }
