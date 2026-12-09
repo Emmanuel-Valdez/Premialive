@@ -30,6 +30,8 @@ minio-data/
 # Herramientas locales de agentes/skills (no son codigo del proyecto)
 .agents/
 .claude/
+.opencode/
+.harness.json
 
 # Planes de trabajo locales
 plan/
