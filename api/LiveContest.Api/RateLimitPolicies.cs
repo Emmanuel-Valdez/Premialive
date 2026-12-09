@@ -6,4 +6,5 @@ public static class RateLimitPolicies
     public const string Registro = "registro";
     public const string ParticipanteRegistro = "ParticipanteRegistro";
     public const string MediaUpload = "media_upload";
+    public const string ContestAnswer = "contest_answer";
 }

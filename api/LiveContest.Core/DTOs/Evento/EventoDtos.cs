@@ -99,13 +99,45 @@ public record EventoResponse(
     DateTime CreatedAt,
     DateTime UpdatedAt,
     bool PreguntasCongeladas = false,
-    bool CatalogoHabilitado = false)
+    bool CatalogoHabilitado = false,
+    DateTime? CountdownStartedAt = null,
+    DateTime? ContestStartedAt = null,
+    int? PreguntaActualIndice = null,
+    DateTime? PreguntaActualIniciaEn = null,
+    DateTime? PreguntaActualExpiraEn = null,
+    bool ContestPausado = false,
+    int TiempoPorPreguntaSec = 35,
+    int TiempoTransicionSec = 4)
 {
     [JsonPropertyName("preguntas_congeladas")]
     public bool PreguntasCongeladasSnake => PreguntasCongeladas;
 
     [JsonPropertyName("catalogo_habilitado")]
     public bool CatalogoHabilitadoSnake => CatalogoHabilitado;
+
+    [JsonPropertyName("countdown_started_at")]
+    public DateTime? CountdownStartedAtSnake => CountdownStartedAt;
+
+    [JsonPropertyName("contest_started_at")]
+    public DateTime? ContestStartedAtSnake => ContestStartedAt;
+
+    [JsonPropertyName("pregunta_actual_indice")]
+    public int? PreguntaActualIndiceSnake => PreguntaActualIndice;
+
+    [JsonPropertyName("pregunta_actual_inicia_en")]
+    public DateTime? PreguntaActualIniciaEnSnake => PreguntaActualIniciaEn;
+
+    [JsonPropertyName("pregunta_actual_expira_en")]
+    public DateTime? PreguntaActualExpiraEnSnake => PreguntaActualExpiraEn;
+
+    [JsonPropertyName("contest_pausado")]
+    public bool ContestPausadoSnake => ContestPausado;
+
+    [JsonPropertyName("tiempo_por_pregunta_sec")]
+    public int TiempoPorPreguntaSecSnake => TiempoPorPreguntaSec;
+
+    [JsonPropertyName("tiempo_transicion_sec")]
+    public int TiempoTransicionSecSnake => TiempoTransicionSec;
 }
 
 public record EventoListResponse(

@@ -244,5 +244,13 @@ public class EventoService : IEventoService
         e.CreatedAt,
         e.UpdatedAt,
         e.PreguntasCongeladas,
-        e.CatalogoHabilitado);
+        e.CatalogoHabilitado,
+        e.CountdownStartedAt,
+        e.ContestStartedAt,
+        e.PreguntaActualIndice,
+        e.PreguntaActualIniciaEn,
+        e.PreguntaActualExpiraEn,
+        e.ContestPausado,
+        e.TiempoPorPreguntaSec,
+        e.TiempoTransicionSec);
 }

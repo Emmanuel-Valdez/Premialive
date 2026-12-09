@@ -86,6 +86,9 @@ public class FavoritoService : IFavoritoService
     {
         if (!evento.CatalogoHabilitado)
             throw new CatalogoNoHabilitadoException(evento.Id);
+        // 3.2 bloqueo server-authoritative: si countdown ya inició, bloquear con contest_started
+        if (evento.CountdownStartedAt != null)
+            throw new ContestStartedException(evento.Id);
         if (evento.Estado is EstadoEvento.EnPreparacion or EstadoEvento.EnVivo or EstadoEvento.Finalizado or EstadoEvento.Archivado or EstadoEvento.Cancelado)
             throw new FavoritosBloqueadosException(evento.Id, evento.Estado);
     }

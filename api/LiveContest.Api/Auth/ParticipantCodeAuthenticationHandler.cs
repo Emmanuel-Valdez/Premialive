@@ -42,6 +42,11 @@ public class ParticipantCodeAuthenticationHandler : AuthenticationHandler<Authen
             codigo = queryValues.FirstOrDefault();
         }
 
+        if (string.IsNullOrWhiteSpace(codigo) && Request.Query.TryGetValue("access_token", out var tokenValues))
+        {
+            codigo = tokenValues.FirstOrDefault();
+        }
+
         if (string.IsNullOrWhiteSpace(codigo))
         {
             Context.Items["ParticipantCodeFailure"] = "codigo_requerido";

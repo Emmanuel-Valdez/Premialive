@@ -20,6 +20,14 @@ public class Evento
     public string? BancoPreguntas { get; set; }
     public bool PreguntasCongeladas { get; set; }
     public bool CatalogoHabilitado { get; set; }
+    public DateTime? CountdownStartedAt { get; set; }
+    public DateTime? ContestStartedAt { get; set; }
+    public int? PreguntaActualIndice { get; set; }
+    public DateTime? PreguntaActualIniciaEn { get; set; }
+    public DateTime? PreguntaActualExpiraEn { get; set; }
+    public bool ContestPausado { get; set; }
+    public int TiempoPorPreguntaSec { get; set; } = 35;
+    public int TiempoTransicionSec { get; set; } = 4;
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
 

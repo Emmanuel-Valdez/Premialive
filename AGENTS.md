@@ -54,3 +54,7 @@ openspec instructions <artifact> --change "<name>" --json  # per-artifact guidan
 openspec list --json                       # list active changes
 openspec context --json                    # resolved planning root + scope
 ```
+
+## Estado actual (09/12/2026)
+
+- `contest-realtime` completado 09/12/2026 — 21/21 tasks, migración `AddContestRealtime` — ver `context/roadmap.md` y `openspec/changes/contest-realtime/`.

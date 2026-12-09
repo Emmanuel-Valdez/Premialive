@@ -246,3 +246,95 @@ public class ElementoNoDisponibleException : Exception
 
     public int ElementoId { get; }
 }
+
+public class ContestStartedException : Exception
+{
+    public ContestStartedException(int eventoId)
+        : base($"El concurso del evento {eventoId} ya inicio, registro bloqueado.")
+    {
+        EventoId = eventoId;
+    }
+
+    public int EventoId { get; }
+}
+
+public class EventoNoEnPreparacionException : Exception
+{
+    public EventoNoEnPreparacionException(int eventoId, EstadoEvento estado)
+        : base($"El evento {eventoId} no esta en preparacion (estado actual: {estado}).")
+    {
+        EventoId = eventoId;
+        Estado = estado;
+    }
+
+    public int EventoId { get; }
+    public EstadoEvento Estado { get; }
+}
+
+public class PreguntasNoCongeladasException : Exception
+{
+    public PreguntasNoCongeladasException(int eventoId)
+        : base($"Las preguntas del evento {eventoId} no estan congeladas.")
+    {
+        EventoId = eventoId;
+    }
+
+    public int EventoId { get; }
+}
+
+public class SinPreguntasException : Exception
+{
+    public SinPreguntasException(int eventoId)
+        : base($"El evento {eventoId} no tiene preguntas congeladas.")
+    {
+        EventoId = eventoId;
+    }
+
+    public int EventoId { get; }
+}
+
+public class ContestNotRunningException : Exception
+{
+    public ContestNotRunningException(int eventoId, string motivo)
+        : base(motivo)
+    {
+        EventoId = eventoId;
+    }
+
+    public int EventoId { get; }
+}
+
+public class YaRespondidoException : Exception
+{
+    public YaRespondidoException(int participanteId, int preguntaId)
+        : base($"El participante {participanteId} ya respondio la pregunta {preguntaId}.")
+    {
+        ParticipanteId = participanteId;
+        PreguntaId = preguntaId;
+    }
+
+    public int ParticipanteId { get; }
+    public int PreguntaId { get; }
+}
+
+public class FueraDeTiempoException : Exception
+{
+    public FueraDeTiempoException(int preguntaId)
+        : base($"La pregunta {preguntaId} esta fuera de ventana.")
+    {
+        PreguntaId = preguntaId;
+    }
+
+    public int PreguntaId { get; }
+}
+
+public class OpcionInvalidaException : Exception
+{
+    public OpcionInvalidaException(int opcionIdx, string motivo)
+        : base(motivo)
+    {
+        OpcionIdx = opcionIdx;
+    }
+
+    public int OpcionIdx { get; }
+}

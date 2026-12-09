@@ -109,38 +109,40 @@ Cada change se implementa con `/opsx-propose` y `/opsx-apply`, siguiendo el fluj
 
 ## Change 6: media-upload (despues de catalog-and-favorites)
 
-**Estado:** Pendiente de planificar
+**Estado:** Completado — 20/20 tasks, migración `20261208232053_AddMediaUpload` (09/12/2026).
 
-**Incluye:**
-- Upload de imagenes a MinIO
-- Procesamiento y optimizacion (WebP, AVIF, miniaturas)
-- Validacion de archivos (tipo, tamano, contenido)
-- API para gestion de imagenes (upload, delete, listar)
-- Integracion con elementos de galeria y preguntas
+**Implementado:**
+- `MediaAsset` con `OrganizadorId`, `Tipo` (`elemento|pregunta|evento_banner`), `Fuente` (`externa|minio`), `Variantes` jsonb, `HasQueryFilter` + migración `AddMediaUpload` + `Pregunta.ImagenObjectKey/ImagenVariantes`
+- `IImageStorageService` (`MinioImageStorageService` + `InMemoryImageStorageService` en Testing) + `IImageProcessingService` (ImageSharp WebP/thumb/EXIF strip, ≤10 MB/4000px) + `IMediaService` transaccional
+- `MediaController` (`POST /api/media/upload` 201, `GET /api/media` paginado, `GET /api/media/{id}`, `DELETE`) + `ElementosController` (`POST /elementos/{id}/imagenes`, `PUT /orden`, `DELETE`) + `PreguntasController` (`POST /preguntas/{id}/imagen`, `DELETE`) con `PlatformAdmin` transversal y `HasQueryFilter` 404 cross-tenant
+- Catálogo público y favoritos resuelven `imagenes` a variante `thumb/webp` MinIO o fallback externa, snapshot inmutable
+- Rate-limit `media_upload` 20/min por IP, snake_case aliases (`media_ids`, `url_publica`, `variantes`)
+- Helpers `LiveContestFactory` + `TestAuthHelper` (`SubirMediaAsync`, `CrearElementoConImagenAsync`, etc.) + suites `MediaUploadApiTests`, `MediaListDeleteTests`, `ElementoImagenIntegrationTests`, `PreguntaImagenTests`, `FavoritoSnapshotConMediaTests`, `CatalogoPublicoConMediaTests` + flujo completo media en `FlujoCompletoTests`
 
-**Ver:** `context/media.md` para especificaciones
+**Ver:** `context/media.md`, `openspec/specs/media-upload/spec.md`, `openspec/changes/archive/2026-12-09-media-upload/`
 
-**Depende de:** catalog-and-favorites (para tener elementos que usan imagenes)
+**Depende de:** catalog-and-favorites (completado)
 
 ---
 
 ## Change 7: contest-realtime (despues de media-upload)
 
-**Estado:** Pendiente de planificar
+**Estado:** Completado — 21/21 tasks, 196 tests (190 previos + 6 nuevos), migración `20261209084311_AddContestRealtime` (09/12/2026).
 
-**Incluye:**
-- SignalR Hub para tiempo real (`ContestHub`)
-- Countdown de 1 minuto antes de iniciar
-- Sincronizacion de preguntas (broadcast a todos)
-- Recepcion de respuestas concurrentes
-- Calculo de puntuacion en servidor
-- Ranking en vivo
-- Reconexion de participantes
-- Entrada cerrada (no se puede sumar despues del countdown)
+**Implementado:**
+- `ContestHub` SignalR en `/hub/contest` con grupos `evento_{id}`, auth mixta JWT organizador + `ParticipantCode` (`access_token`/`X-Participant-Code`), métodos `JoinEvent`, `LeaveEvent`, `Rejoin`, `SubmitAnswer`, `OnDisconnectedAsync`, broadcast personalizado con `OptionShuffler.Barajar` determinístico (Fisher-Yates seed `HashCode.Combine`)
+- `Evento` ampliado con `CountdownStartedAt`, `ContestStartedAt`, `PreguntaActualIndice`, `PreguntaActualIniciaEn`, `PreguntaActualExpiraEn`, `ContestPausado`, `TiempoPorPreguntaSec` (35) y `TiempoTransicionSec` (4) + índices únicos `ux_respuesta_participante_pregunta` y `idx_respuestas_evento` + `Respuesta.PuntosObtenidos/TiempoRestante/TimestampRespuesta` + migración `AddContestRealtime`
+- `ScoringService.Calcular` (`100+floor(100*(rest/total)*0.5)`) + `RankingService` (`puntaje→bonus→perfectas`, empate compartido, `GetRankingAsync` agregado `GROUP BY`) + `ContestService` con `IContestStateStore` (`ConcurrentDictionary`) + `Task.Delay` countdown 60s → `en_vivo` loop 35s+4s, `Iniciar/Pausar/Reanudar/Siguiente/Cancelar`, `RecuperarConcursosActivosAsync` al iniciar
+- Bloqueo server-authoritative: `ParticipanteService.Registrar` y `FavoritoService` retornan `409 contest_started/favoritos_bloqueados` si `CountdownStartedAt`/`Estado` en concurso
+- `ContestController` (`POST /concurso/iniciar|pausar|reanudar|siguiente|cancelar`, `GET /estado`, `POST /respuestas` con `ParticipantCode`, `GET /ranking`, `GET /resultado`) con 404 cross-tenant (owner check + `IgnoreQueryFilters`), `PlatformAdmin` transversal y validación ventana `now∈[inicia,expira]` + `opcion_invalida` 400 + `ya_respondido`/`fuera_de_tiempo` 409
+- Rate-limit `contest_answer` 30/min por `ip:participanteId` (partition `X-Participant-Code`/`codigo`/`access_token`) con `Retry-After`, fix empty-string fallback
+- `Program.cs` registra `AddSignalR()`, `MapHub<ContestHub>("/hub/contest")`, `AddSingleton<IContestStateStore>`, `AddScoped<IContestService>`, `AddScoped<IRankingService>`, `AddHostedService<ContestHostedService>`
+- Broadcast `ranking_updated` tras cada `question_ended` (personalizado `top10` + `tu_posicion/tu_puntaje`) + `GET /ranking` aislado por evento + `GET /resultado` con `Favorito.ElementoSnapshot` ganador
+- Tests: `FlujoCompletoConcursoTests` (15 preguntas congeladas → countdown 60s → Q1..Q15 barajado con `ScoringService` 150/133 → `finalizado` + desempate + 225 respuestas sin romper índice), `ContestMultiTenancyTests` (org A vs B 404), `ContestSeguridadTests` (`correcta_idx` no expuesta, `opcion_invalida` 400, rate-limit 429 `Retry-After`)
 
-**Ver:** `context/contest.md` para mecanica de concurso
+**Ver:** `context/contest.md`, `openspec/changes/contest-realtime/` (spec, design, tasks 21/21), `openspec/specs/contest-realtime/spec.md`
 
-**Depende de:** media-upload (para tener imagenes, preguntas, participantes, catalogos)
+**Depende de:** media-upload (completado 09/12/2026)
 
 ---
 
@@ -240,12 +242,14 @@ Este roadmap es una guia, no esta grabado en piedra. El orden puede ajustarse se
 
 Lo importante es mantener el enfoque incremental y verificar que cada change funciona antes de continuar.
 
-## Estado actual (08/12/2026)
+## Estado actual (09/12/2026)
 
 - Change `mvp-foundation`: completado y archivado (`2026-11-15-mvp-foundation`).
 - Change `add-auth`: completado y archivado (`2026-12-06-add-auth`, commit `9eaf5a8`) — 21/21 tasks, 44/44 tests, specs sincronizados.
 - Change `participant-registration`: completado y archivado (`2026-12-07-participant-registration`) — registro por evento + `CodigoAcceso`.
-- Change `question-bank`: completado y archivado (`2026-12-07` aprox.) — banco por organizador, importación CSV, selección aleatoria, congelación.
-- Change `catalog-and-favorites`: **completado 08/12/2026** — 20/20 tasks, 164/164 tests (110+54), migración `AddCatalogAndFavorites`, `Evento.CatalogoHabilitado`, CRUD elementos + import CSV, favoritos 3 con snapshot + bloqueo, métricas `3/2/1` + export, catálogo público. Ver `context/catalog.md` actualizado, `context/domain-model.md: Campos implementados`, `openspec/changes/catalog-and-favorites/`.
+- Change `question-bank`: completado y archivado (`2026-12-08-question-bank`) — banco por organizador, importación CSV, selección aleatoria 15-20, congelación en `EnPreparacion`.
+- Change `catalog-and-favorites`: **completado 08/12/2026** — 20/20 tasks, 164/164 tests (110+54), migración `AddCatalogAndFavorites`, `Evento.CatalogoHabilitado`, CRUD elementos + import CSV, favoritos 3 con snapshot + bloqueo, métricas `3/2/1` + export, catálogo público.
+- Change `media-upload`: **completado 09/12/2026** — 20/20 tasks, migración `20261208232053_AddMediaUpload`, `MediaAsset` + `MinioImageStorageService` + `ImageSharpProcessingService`, `MediaController` + `ElementoImagen`/`PreguntaImagen`, catálogo resuelve `thumb/webp`, tests 30+ nuevos (ver `openspec/changes/archive/2026-12-09-media-upload/`).
+- Change `contest-realtime`: **completado 09/12/2026** — 21/21 tasks, 196/196 tests (190 previos + 6 nuevos: `FlujoCompletoConcursoTests`, `ContestMultiTenancyTests`, `ContestSeguridadTests`), migración `20261209084311_AddContestRealtime`, `ContestHub` + `ContestService` + `ScoringService`/`RankingService`/`OptionShuffler`, countdown 60s + 15 preguntas + scoring 150/133 + ranking desempate + rate-limit 30/min `Retry-After`. Ver `context/contest.md`, `openspec/changes/contest-realtime/`.
 - Repositorio público: https://github.com/Emmanuel-Valdez/Premialive
-- **Próximo paso:** `media-upload` (upload MinIO, `ElementoImagen` con `fuente=minio`, WebP/AVIF) — dependencia `catalog-and-favorites` satisfecha; o `contest-realtime` / `admin-panel-ui`. `openspec update` ejecutado 08/12/2026 (2.3.0, skills migradas a `.agents/skills`).
+- **Próximo paso:** `admin-panel-ui` (SvelteKit panel operación en vivo con `ContestHub` y métricas) — dependencia `contest-realtime` satisfecha. `openspec update` ejecutado 09/12/2026 (2.3.0).

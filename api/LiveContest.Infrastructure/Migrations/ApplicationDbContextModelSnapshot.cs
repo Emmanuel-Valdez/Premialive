@@ -177,6 +177,17 @@ namespace LiveContest.Infrastructure.Migrations
                     b.Property<int>("ConsueloMinRespuestas")
                         .HasColumnType("integer");
 
+                    b.Property<bool>("ContestPausado")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
+                    b.Property<DateTime?>("ContestStartedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("CountdownStartedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -200,6 +211,15 @@ namespace LiveContest.Infrastructure.Migrations
                     b.Property<int>("OrganizadorId")
                         .HasColumnType("integer");
 
+                    b.Property<DateTime?>("PreguntaActualExpiraEn")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("PreguntaActualIndice")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("PreguntaActualIniciaEn")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<bool>("PreguntasCongeladas")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
@@ -217,6 +237,16 @@ namespace LiveContest.Infrastructure.Migrations
                     b.Property<string>("Slug")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<int>("TiempoPorPreguntaSec")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(35);
+
+                    b.Property<int>("TiempoTransicionSec")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(4);
 
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
@@ -594,10 +624,12 @@ namespace LiveContest.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("PreguntaId");
+                    b.HasIndex("PreguntaId")
+                        .HasDatabaseName("idx_respuestas_evento");
 
                     b.HasIndex("ParticipanteId", "PreguntaId")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasDatabaseName("ux_respuesta_participante_pregunta");
 
                     b.ToTable("Respuestas");
                 });

@@ -7,6 +7,7 @@ using System.Threading.RateLimiting;
 using LiveContest.Api;
 using LiveContest.Api.Auth;
 using LiveContest.Api.HealthChecks;
+using LiveContest.Api.Hubs;
 using LiveContest.Core.Interfaces;
 using LiveContest.Infrastructure.Data;
 using LiveContest.Infrastructure.Services;
@@ -92,6 +93,16 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         };
         options.Events = new JwtBearerEvents
         {
+            OnMessageReceived = context =>
+            {
+                var accessToken = context.Request.Query["access_token"].FirstOrDefault();
+                if (!string.IsNullOrWhiteSpace(accessToken)
+                    && context.HttpContext.Request.Path.StartsWithSegments("/hub"))
+                {
+                    context.Token = accessToken;
+                }
+                return Task.CompletedTask;
+            },
             OnTokenValidated = async context =>
             {
                 var organizadorIdClaim = context.Principal?.FindFirst("organizador_id")?.Value;
@@ -166,6 +177,32 @@ builder.Services.AddRateLimiter(options =>
                 QueueLimit = 0
             }));
 
+    options.AddPolicy(RateLimitPolicies.ContestAnswer, context =>
+    {
+        var ip = context.Connection.RemoteIpAddress?.ToString() ?? "sin-ip";
+        var participanteIdClaim = context.User?.FindFirst("participante_id")?.Value;
+        string participanteId;
+        if (!string.IsNullOrWhiteSpace(participanteIdClaim))
+            participanteId = participanteIdClaim;
+        else if (context.Request.Query.TryGetValue("codigo", out var qv) && !string.IsNullOrWhiteSpace(qv.ToString()))
+            participanteId = qv.ToString()!;
+        else if (context.Request.Query.TryGetValue("access_token", out var qv2) && !string.IsNullOrWhiteSpace(qv2.ToString()))
+            participanteId = qv2.ToString()!;
+        else if (context.Request.Headers.TryGetValue(ParticipantCodeAuthenticationDefaults.HeaderName, out var hv) && !string.IsNullOrWhiteSpace(hv.ToString()))
+            participanteId = hv.ToString()!;
+        else if (context.Request.Headers.TryGetValue("X-Participant-Code", out var hv2) && !string.IsNullOrWhiteSpace(hv2.ToString()))
+            participanteId = hv2.ToString()!;
+        else
+            participanteId = "anon";
+        var key = $"{ip}:{participanteId}";
+        return RateLimitPartition.GetFixedWindowLimiter(key, _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 30,
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0
+        });
+    });
+
     options.OnRejected = (context, _) =>
     {
         var retryAfter = context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var value)
@@ -192,13 +229,22 @@ builder.Services.AddScoped<IPreguntaService, PreguntaService>();
 builder.Services.AddScoped<IElementoService, ElementoService>();
 builder.Services.AddScoped<IFavoritoService, FavoritoService>();
 builder.Services.AddScoped<IMetricaCatalogoService, MetricaCatalogoService>();
+builder.Services.AddScoped<IScoringService, ScoringService>();
+builder.Services.AddScoped<IRankingService, RankingService>();
+builder.Services.AddSingleton<IContestStateStore, ContestStateStore>();
+builder.Services.AddScoped<IContestService, ContestService>();
+builder.Services.AddSignalR();
+builder.Services.AddHostedService<ContestHostedService>();
 if (builder.Environment.IsEnvironment("Testing"))
 {
     builder.Services.AddSingleton<IImageStorageService, InMemoryImageStorageService>();
+    // Para tests: notifier no-op si no hay HubContext registrado; fallback
+    builder.Services.AddSingleton<IContestNotifier, LiveContest.Api.Hubs.NoOpContestNotifier>();
 }
 else
 {
     builder.Services.AddScoped<IImageStorageService, MinioImageStorageService>();
+    builder.Services.AddScoped<IContestNotifier, LiveContest.Api.Hubs.ContestHubNotifier>();
 }
 builder.Services.AddScoped<IImageProcessingService, ImageSharpProcessingService>();
 builder.Services.AddScoped<IMediaService, MediaService>();
@@ -348,6 +394,7 @@ app.UseAuthorization();
 app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false });
 app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = _ => true });
 
+app.MapHub<ContestHub>("/hub/contest");
 app.MapControllers();
 
 app.Run();

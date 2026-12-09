@@ -107,6 +107,10 @@ public class ParticipantesController : ControllerBase
                 ex.Message,
                 new { evento_id = ex.EventoId, estado = ex.Estado.ToString().ToLowerInvariant() }));
         }
+        catch (ContestStartedException ex)
+        {
+            return Conflict(new ApiError("contest_started", "El concurso ya inicio, registro cerrado", new { evento_id = ex.EventoId }));
+        }
         catch (ParticipanteEmailDuplicadoException ex)
         {
             // No exponer CodigoAcceso ajeno. Devolver conflicto con identificadores no sensibles.

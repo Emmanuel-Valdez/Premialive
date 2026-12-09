@@ -34,6 +34,12 @@ public class ParticipanteService : IParticipanteService
             throw new EventoNoDisponibleParaRegistroException(eventoId, evento.Estado);
         }
 
+        // 3.2 bloqueo server-authoritative: entrada cerrada tras countdown_started
+        if (evento.CountdownStartedAt != null || evento.Estado is EstadoEvento.EnVivo or EstadoEvento.Finalizado or EstadoEvento.Archivado)
+        {
+            throw new ContestStartedException(eventoId);
+        }
+
         var emailNormalizado = request.Email.Trim().ToLowerInvariant();
         var nombreNormalizado = request.Nombre.Trim();
 

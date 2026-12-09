@@ -54,6 +54,9 @@ public class ApplicationDbContext : IdentityDbContext
             e.Property(x => x.Estado).HasConversion<string>();
             e.Property(x => x.PreguntasCongeladas).HasDefaultValue(false);
             e.Property(x => x.CatalogoHabilitado).HasDefaultValue(false);
+            e.Property(x => x.ContestPausado).HasDefaultValue(false);
+            e.Property(x => x.TiempoPorPreguntaSec).HasDefaultValue(35);
+            e.Property(x => x.TiempoTransicionSec).HasDefaultValue(4);
             e.HasIndex(x => new { x.OrganizadorId, x.Slug }).IsUnique();
             e.HasIndex(x => x.Estado);
             e.HasOne(x => x.Organizador)
@@ -197,7 +200,11 @@ public class ApplicationDbContext : IdentityDbContext
 
         modelBuilder.Entity<Respuesta>(e =>
         {
-            e.HasIndex(x => new { x.ParticipanteId, x.PreguntaId }).IsUnique();
+            e.HasIndex(x => new { x.ParticipanteId, x.PreguntaId }).IsUnique().HasDatabaseName("ux_respuesta_participante_pregunta");
+            e.HasIndex(x => x.PreguntaId).HasDatabaseName("idx_respuestas_evento");
+            e.Property(x => x.PuntosObtenidos).IsRequired();
+            e.Property(x => x.TiempoRestante).IsRequired();
+            e.Property(x => x.TimestampRespuesta).IsRequired();
             e.HasOne(x => x.Participante)
                 .WithMany(p => p.Respuestas)
                 .HasForeignKey(x => x.ParticipanteId)

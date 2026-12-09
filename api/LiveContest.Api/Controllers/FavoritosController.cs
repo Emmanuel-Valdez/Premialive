@@ -70,6 +70,10 @@ public class FavoritosController : ControllerBase
         {
             return BadRequest(new ApiError("elemento_no_disponible", ex.Message));
         }
+        catch (ContestStartedException ex)
+        {
+            return Conflict(new ApiError("contest_started", "El concurso ya inicio, favoritos bloqueados", new { evento_id = ex.EventoId }));
+        }
         catch (CatalogoNoHabilitadoException)
         {
             return Conflict(new ApiError("catalogo_no_habilitado", "El catalogo del evento no esta habilitado"));
@@ -112,6 +116,10 @@ public class FavoritosController : ControllerBase
             var ok = await _favoritoService.EliminarFavoritosAsync(codigo, ct);
             // siempre 204 aunque no habia, segun spec
             return NoContent();
+        }
+        catch (ContestStartedException ex)
+        {
+            return Conflict(new ApiError("contest_started", "El concurso ya inicio, favoritos bloqueados", new { evento_id = ex.EventoId }));
         }
         catch (CatalogoNoHabilitadoException)
         {
