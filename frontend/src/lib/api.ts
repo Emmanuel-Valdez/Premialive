@@ -1,6 +1,17 @@
 import { PUBLIC_API_URL } from '$app/env/public';
 import { goto } from '$app/navigation';
 
+// Docker compose sete PUBLIC_API_URL=http://api:5000 (DNS interno).
+// En browser el host no resuelve "api" -> Failed to fetch. Reescribimos a localhost solo en browser.
+// En SSR (window undefined) mantenemos api:5000; en dev (localhost) mantenemos localhost.
+function getApiBase(): string {
+	const raw = PUBLIC_API_URL || 'http://localhost:5000';
+	if (typeof window !== 'undefined' && raw.includes('://api')) {
+		return raw.replace('://api', '://localhost');
+	}
+	return raw;
+}
+
 export class ApiError extends Error {
 	status: number;
 	code: string;
@@ -79,7 +90,8 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> 
 		headers.delete('Content-Type');
 	}
 
-	const response = await fetch(`${PUBLIC_API_URL}${path}`, {
+	const base = getApiBase();
+	const response = await fetch(`${base}${path}`, {
 		...init,
 		headers
 	});

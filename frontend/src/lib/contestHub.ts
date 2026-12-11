@@ -6,6 +6,12 @@ import {
 } from '@microsoft/signalr';
 import { PUBLIC_API_URL } from '$app/env/public';
 
+function getHubBase(): string {
+	const raw = PUBLIC_API_URL || 'http://localhost:5000';
+	if (typeof window !== 'undefined' && raw.includes('://api')) return raw.replace('://api', '://localhost');
+	return raw;
+}
+
 export type CountdownPayload = {
 	evento_id?: number;
 	eventoId?: number;
@@ -164,8 +170,9 @@ export function createContestHub(getToken: () => string | null): any {
 	function ensureConnection(): HubConnection {
 		if (connection) return connection;
 		const tokenFactory = () => getToken() ?? '';
+		const hubBase = getHubBase();
 		connection = new HubConnectionBuilder()
-			.withUrl(`${PUBLIC_API_URL}/hub/contest`, {
+			.withUrl(`${hubBase}/hub/contest`, {
 				accessTokenFactory: tokenFactory
 			})
 			.withAutomaticReconnect([0, 1000, 2000, 4000, 10000])
