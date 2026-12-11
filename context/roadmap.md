@@ -148,21 +148,24 @@ Cada change se implementa con `/opsx-propose` y `/opsx-apply`, siguiendo el fluj
 
 ## Change 8: admin-panel-ui (despues de contest-realtime)
 
-**Estado:** Pendiente de planificar
+**Estado:** Completado — 21/21 tasks, `docker compose up --build` (api, postgres, minio, frontend), `npm run check` 0 errors / `npm run lint` 0 errors / `npm run build` OK, Playwright `tests/admin-panel.spec.ts` (login→crear evento→15 preguntas→confirmar→operación mock Hub→resultado) y `WebApplicationFactory` flujo admin; validación `openspec validate admin-panel-ui --strict` sin warnings (10/12/2026).
 
-**Incluye:**
-- UI de SvelteKit para panel administrativo
-- Gestion de organizadores (solo PlatformAdmin)
-- Gestion de eventos (CRUD, configuracion)
-- Gestion de preguntas (banco, seleccion)
-- Gestion de catalogos (elementos, imagenes)
-- Panel de operacion en vivo (durante concurso)
-- Estadisticas y metricas
-- Exportacion de datos
+**Implementado:**
+- Shell SvelteKit con auth JWT (`src/lib/stores/auth.svelte.ts`, `src/lib/api.ts` con `Authorization: Bearer` + 401→logout, `src/routes/(auth)/login/+page.svelte` con `?redirect=`), guard `src/routes/(admin)/+layout.svelte` (`$effect` + `Sidebar` filtrado por `role` + `Topbar` + `Toast` + `Modal`, responsive <768px)
+- Gestión organizadores (solo `PlatformAdmin`): `src/routes/(admin)/organizadores/+page.svelte` (paginado `buscar/page/pageSize=10` debounced, badge `activo`, crear `POST /api/auth/registro` 409 slug, editar `PUT`, desactivar/reactivar `PATCH /{id}/activo`, 403/401)
+- Gestión eventos CRUD/estados/duplicar: `src/routes/(admin)/eventos/+page.svelte` (filtros `estado`/`buscar` URL-synced, paginación, `EventoForm.svelte` con `cantidad_preguntas 15-20`, `tiempo_por_pregunta/transicion`, `catalogo_habilitado`, `config_visual`, validación 400→`errors`), `PATCH /estado` transiciones `admin.md`, duplicar `GET→POST` slug nuevo sin participantes, `DELETE` solo `borrador`/`cancelado`
+- Banco preguntas: `src/routes/(admin)/preguntas/+page.svelte` CRUD filtros `categoria/dificultad/estado/buscar`, `PreguntaForm.svelte` (opciones 2-N, `correcta_idx` select, `imagen_object_key` vía `POST /media/upload`), import CSV client-side con progreso y tabla errores
+- Preparación evento: `src/routes/admin/eventos/[id]/preparacion/+page.svelte` (`POST …/preguntas/seleccion-aleatoria {cantidad:15}` → revisión tabla con Reemplazar `DELETE+POST` → Confirmar `POST …/preguntas/confirmar` congela `EventoPregunta`, badge “Congelado”, 409 segundo intento)
+- Galería/catálogo elementos: `src/routes/(admin)/elementos/+page.svelte` CRUD `Elemento` (precio/moneda, `enlace_externo` https, categoría/posicion/estado, imágenes ≤5), `ElementoForm.svelte` (`POST /media/upload` + `POST /elementos/{id}/imagenes`, thumb/webp), import `POST /elementos/import` `text/csv` ≤2 MB/1000 filas, reorden `PUT /orden`, toggle `catalogo_habilitado` solo `borrador`/`programado` 409 `en_vivo`
+- Consulta participantes: `src/routes/admin/eventos/[id]/participantes/+page.svelte` (`GET …/participantes?buscar=&consentimiento_comercial=&page=` con `codigo_acceso` truncado, `Exportar CSV` `Content-Disposition`), métricas `src/routes/admin/eventos/[id]/metricas/+page.svelte` (tarjetas inscriptos/activos/completaron/promedio, tabla `GET /metricas/catalogo` `popularidad=3/2/1` + `tasa_completitud` + `impresiones/clics`, `GET /ranking` desempate `puntaje→bonus→perfectas`, export CSV)
+- Panel operación en vivo SignalR: `src/lib/contestHub.ts` (`HubConnectionBuilder().withUrl(`${PUBLIC_API_URL}/hub/contest`, {accessTokenFactory}).withAutomaticReconnect([0,1000,2000,4000,10000])` + `connect/rejoin/on*`), `src/lib/stores/contest.svelte.ts` (`$state` + `tiempoRestante` derivado `setInterval 250ms`), `src/routes/admin/eventos/[id]/operacion/+page.svelte` (header `EN_VIVO`, `conectados/respondieron`, `Pregunta 7/15` + barra `tiempo 18s/35s` serverTime, `TOP 5`, controles `POST /concurso/iniciar|pausar|reanudar|siguiente|cancelar` + `Rejoin` backoff)
+- Post-concurso preview: `src/routes/admin/eventos/[id]/resultado/+page.svelte` (`GET /resultado` ganador `puntaje/bonus/perfectas` + 3 tarjetas `Favorito.ElementoSnapshot` thumb inmutable `SET NULL` + `GET /ranking` con `posicion`/`empate_compartido` + export CSV)
+- Estados vacíos/skeletons/toasts/navegación `es-AR` snake_case, `docker-compose.yml` (api, postgres, minio, frontend `PUBLIC_API_URL=http://api:5000`), `frontend/Dockerfile` `adapter-node`, `nginx/default.conf` `location /hub/` `proxy_http_version 1.1` `Upgrade`/`Connection` + `proxy_read_timeout 3600s`
+- Frontend checks: `npm run check` 0 errors (25 warnings svelte state_referenced_locally, no-error), `npm run lint` 0 errors (20 warnings unused vars/disable), `npm run build` OK; Playwright `frontend/tests/admin-panel.spec.ts` (login→crear evento→15 preguntas→confirmar→operación mock Hub con `correcta_idx` no expuesta→resultado), backend `WebApplicationFactory` flujo admin documentado en `FlujoCompletoTests` + `FlujoCompletoConcursoTests`
 
-**Ver:** `context/admin.md` para especificaciones
+**Ver:** `context/admin.md`, `openspec/changes/admin-panel-ui/` (spec, design, tasks 21/21), `openspec/specs/admin-panel/spec.md`, `frontend/tests/admin-panel.spec.ts`
 
-**Depende de:** contest-realtime (para tener toda la logica de negocio funcionando)
+**Depende de:** contest-realtime (completado 09/12/2026)
 
 ---
 
@@ -242,7 +245,7 @@ Este roadmap es una guia, no esta grabado en piedra. El orden puede ajustarse se
 
 Lo importante es mantener el enfoque incremental y verificar que cada change funciona antes de continuar.
 
-## Estado actual (09/12/2026)
+## Estado actual (10/12/2026)
 
 - Change `mvp-foundation`: completado y archivado (`2026-11-15-mvp-foundation`).
 - Change `add-auth`: completado y archivado (`2026-12-06-add-auth`, commit `9eaf5a8`) — 21/21 tasks, 44/44 tests, specs sincronizados.
@@ -251,5 +254,6 @@ Lo importante es mantener el enfoque incremental y verificar que cada change fun
 - Change `catalog-and-favorites`: **completado 08/12/2026** — 20/20 tasks, 164/164 tests (110+54), migración `AddCatalogAndFavorites`, `Evento.CatalogoHabilitado`, CRUD elementos + import CSV, favoritos 3 con snapshot + bloqueo, métricas `3/2/1` + export, catálogo público.
 - Change `media-upload`: **completado 09/12/2026** — 20/20 tasks, migración `20261208232053_AddMediaUpload`, `MediaAsset` + `MinioImageStorageService` + `ImageSharpProcessingService`, `MediaController` + `ElementoImagen`/`PreguntaImagen`, catálogo resuelve `thumb/webp`, tests 30+ nuevos (ver `openspec/changes/archive/2026-12-09-media-upload/`).
 - Change `contest-realtime`: **completado 09/12/2026** — 21/21 tasks, 196/196 tests (190 previos + 6 nuevos: `FlujoCompletoConcursoTests`, `ContestMultiTenancyTests`, `ContestSeguridadTests`), migración `20261209084311_AddContestRealtime`, `ContestHub` + `ContestService` + `ScoringService`/`RankingService`/`OptionShuffler`, countdown 60s + 15 preguntas + scoring 150/133 + ranking desempate + rate-limit 30/min `Retry-After`. Ver `context/contest.md`, `openspec/changes/contest-realtime/`.
+- Change `admin-panel-ui`: **completado 10/12/2026** — 21/21 tasks, `docker compose up --build` (api, postgres, minio, frontend `PUBLIC_API_URL=http://api:5000`), `npm run check` 0 errors / `npm run lint` 0 errors / `npm run build` OK, Playwright `frontend/tests/admin-panel.spec.ts` (login→crear evento→15 preguntas→confirmar→operación mock Hub→resultado) + `WebApplicationFactory` flujo admin (`FlujoCompletoTests`/`FlujoCompletoConcursoTests`), `frontend/Dockerfile` `adapter-node`, `nginx/default.conf` `location /hub/` con `Upgrade`/`Connection` `proxy_http_version 1.1`. Ver `context/admin.md`, `openspec/changes/admin-panel-ui/`.
 - Repositorio público: https://github.com/Emmanuel-Valdez/Premialive
-- **Próximo paso:** `admin-panel-ui` (SvelteKit panel operación en vivo con `ContestHub` y métricas) — dependencia `contest-realtime` satisfecha. `openspec update` ejecutado 09/12/2026 (2.3.0).
+- **Próximo paso:** `winner-and-prizes` (identificación ganador, confirmación, sorteo consuelo, gestión premios) — dependencia `admin-panel-ui` satisfecha. `openspec validate admin-panel-ui --strict` pasa sin warnings. `openspec update` ejecutado 09/12/2026 (2.3.0) — pendiente `openspec archive admin-panel-ui` tras review.

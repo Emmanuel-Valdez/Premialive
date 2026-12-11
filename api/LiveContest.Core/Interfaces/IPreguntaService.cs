@@ -16,4 +16,6 @@ public interface IPreguntaService
     Task<IReadOnlyList<EventoPreguntaResponse>> ListarPorEventoAsync(int eventoId, CancellationToken ct = default);
     Task<bool> QuitarAsync(int eventoId, int preguntaId, CancellationToken ct = default);
     Task<IReadOnlyList<EventoPreguntaResponse>> ReordenarAsync(int eventoId, ReordenarPreguntasRequest request, CancellationToken ct = default);
+    Task<EventoPreguntaResponse> AgregarAsync(int eventoId, int preguntaId, CancellationToken ct = default);
+    Task ConfirmarAsync(int eventoId, CancellationToken ct = default);
 }

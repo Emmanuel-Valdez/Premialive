@@ -1,1 +1,104 @@
+@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Inter:wght@400;500;600&display=swap');
 @import 'tailwindcss';
+
+@theme {
+	--color-paper: #f7f3ee;
+	--color-paper-soft: #fffbf5;
+	--color-ink: #0a0a0b;
+	--color-ink-muted: #2d2d33;
+	--color-vermillion: #e84a3a;
+	--color-vermillion-dark: #c73e31;
+	--color-indigo: #2d3a4e;
+	--color-indigo-soft: #eef1f6;
+	--color-stone: #8a837c;
+	--color-stone-light: #d8d3cc;
+	--color-forest: #1a7a4e;
+	--color-border: #e8e2d9;
+	--font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+	--font-serif: 'Cormorant Garamond', ui-serif, Georgia, serif;
+}
+
+:root {
+	color-scheme: light;
+}
+
+* {
+	font-variant-ligatures: common-ligatures;
+}
+
+body {
+	background: var(--color-paper);
+	color: var(--color-ink);
+	font-family: var(--font-sans);
+	-webkit-font-smoothing: antialiased;
+	-moz-osx-font-smoothing: grayscale;
+	text-rendering: optimizeLegibility;
+}
+
+/* Subtle paper texture */
+body::before {
+	content: '';
+	position: fixed;
+	inset: 0;
+	pointer-events: none;
+	opacity: 0.03;
+	background-image: radial-gradient(circle at 1px 1px, var(--color-ink) 1px, transparent 0);
+	background-size: 24px 24px;
+	z-index: -1;
+}
+
+::selection {
+	background: color-mix(in srgb, var(--color-vermillion) 18%, transparent);
+}
+
+/* Focus ring - vermillion */
+*:focus-visible {
+	outline: 2px solid var(--color-vermillion);
+	outline-offset: 2px;
+}
+
+/* Skeleton pulse - respects reduced motion */
+@keyframes skeleton-pulse {
+	0%,
+	100% {
+		opacity: 1;
+	}
+	50% {
+		opacity: 0.5;
+	}
+}
+
+.animate-pulse {
+	animation: skeleton-pulse 1.8s ease-in-out infinite;
+}
+
+/* Reduced motion */
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		animation-duration: 0.01ms !important;
+		animation-iteration-count: 1 !important;
+		transition-duration: 0.01ms !important;
+		scroll-behavior: auto !important;
+	}
+
+	.animate-pulse {
+		animation: none !important;
+	}
+}
+
+/* Smooth scrollbar for Ukiyo */
+::-webkit-scrollbar {
+	width: 6px;
+	height: 6px;
+}
+
+::-webkit-scrollbar-thumb {
+	background: var(--color-stone-light);
+	border-radius: 999px;
+}
+
+::-webkit-scrollbar-track {
+	background: transparent;
+}

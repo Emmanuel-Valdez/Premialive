@@ -885,4 +885,97 @@ public class PreguntaService : IPreguntaService
 
         return ordenadas.Select(MapEventoPregunta).ToList();
     }
+
+    public async Task<EventoPreguntaResponse> AgregarAsync(int eventoId, int preguntaId, CancellationToken ct = default)
+    {
+        var evento = await _db.Eventos.IgnoreQueryFilters()
+            .FirstOrDefaultAsync(e => e.Id == eventoId, ct);
+        if (evento is null)
+            throw new EventoNoEncontradoException(eventoId);
+
+        if (!EsPlatformAdmin())
+        {
+            if (CurrentOrganizadorId is null || evento.OrganizadorId != CurrentOrganizadorId.Value)
+                throw new EventoNoEncontradoException(eventoId);
+        }
+
+        if (evento.PreguntasCongeladas)
+            throw new PreguntasCongeladasException(eventoId);
+
+        if (evento.Estado is EstadoEvento.EnVivo or EstadoEvento.Finalizado or EstadoEvento.Archivado or EstadoEvento.Cancelado)
+            throw new EventoNoDisponibleException(eventoId, evento.Estado);
+
+        // validar pregunta existe y pertenece al organizador del evento
+        IQueryable<Pregunta> preguntaQuery = EsPlatformAdmin()
+            ? _db.Preguntas.IgnoreQueryFilters().AsNoTracking()
+            : _db.Preguntas.AsNoTracking();
+
+        var pregunta = await preguntaQuery.FirstOrDefaultAsync(p => p.Id == preguntaId, ct);
+        if (pregunta is null)
+            throw new PreguntaNoEncontradaException(preguntaId);
+
+        if (!EsPlatformAdmin() && pregunta.OrganizadorId != evento.OrganizadorId)
+            throw new PreguntaNoEncontradaException(preguntaId);
+        if (EsPlatformAdmin() && pregunta.OrganizadorId != evento.OrganizadorId)
+            throw new PreguntaNoEncontradaException(preguntaId);
+
+        var yaExiste = await _db.EventoPreguntas
+            .AnyAsync(ep => ep.EventoId == eventoId && ep.PreguntaId == preguntaId, ct);
+        if (yaExiste)
+            throw new FormatoInvalidoException("pregunta_ya_seleccionada");
+
+        var count = await _db.EventoPreguntas.CountAsync(ep => ep.EventoId == eventoId, ct);
+        if (count >= 20)
+            throw new FormatoInvalidoException("seleccion_completa");
+
+        var maxOrden = await _db.EventoPreguntas
+            .Where(ep => ep.EventoId == eventoId)
+            .MaxAsync(ep => (int?)ep.Orden, ct);
+        var nuevoOrden = (maxOrden ?? -1) + 1;
+
+        var ep = new EventoPregunta
+        {
+            EventoId = eventoId,
+            PreguntaId = pregunta.Id,
+            Orden = nuevoOrden,
+            SnapshotEnunciado = pregunta.Enunciado,
+            SnapshotOpciones = new List<string>(pregunta.Opciones),
+            SnapshotCorrectaIdx = pregunta.CorrectaIdx,
+            SnapshotCategoria = pregunta.Categoria,
+            SnapshotDificultad = pregunta.Dificultad,
+            CreatedAt = DateTime.UtcNow
+        };
+
+        _db.EventoPreguntas.Add(ep);
+        await _db.SaveChangesAsync(ct);
+        return MapEventoPregunta(ep);
+    }
+
+    public async Task ConfirmarAsync(int eventoId, CancellationToken ct = default)
+    {
+        var evento = await _db.Eventos.IgnoreQueryFilters()
+            .FirstOrDefaultAsync(e => e.Id == eventoId, ct);
+        if (evento is null)
+            throw new EventoNoEncontradoException(eventoId);
+
+        if (!EsPlatformAdmin())
+        {
+            if (CurrentOrganizadorId is null || evento.OrganizadorId != CurrentOrganizadorId.Value)
+                throw new EventoNoEncontradoException(eventoId);
+        }
+
+        if (evento.PreguntasCongeladas)
+            throw new PreguntasCongeladasException(eventoId);
+
+        if (evento.Estado is EstadoEvento.EnVivo or EstadoEvento.Finalizado or EstadoEvento.Archivado or EstadoEvento.Cancelado)
+            throw new EventoNoDisponibleException(eventoId, evento.Estado);
+
+        var tieneSeleccion = await _db.EventoPreguntas.AnyAsync(ep => ep.EventoId == eventoId, ct);
+        if (!tieneSeleccion)
+            throw new FormatoInvalidoException("seleccion_vacia");
+
+        evento.PreguntasCongeladas = true;
+        evento.UpdatedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync(ct);
+    }
 }

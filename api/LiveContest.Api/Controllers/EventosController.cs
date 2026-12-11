@@ -257,4 +257,100 @@ public class EventosController : ControllerBase
             return Conflict(new ApiError("evento_no_disponible", ex.Message, new { estado = ex.Estado.ToString() }));
         }
     }
+
+    [HttpPost("{eventoId:int}/preguntas/{preguntaId:int}")]
+    public async Task<IActionResult> AgregarPreguntaAEvento(int eventoId, int preguntaId, CancellationToken ct)
+    {
+        try
+        {
+            var agregada = await _preguntaService.AgregarAsync(eventoId, preguntaId, ct);
+            return StatusCode(StatusCodes.Status201Created, agregada);
+        }
+        catch (EventoNoEncontradoException)
+        {
+            return NotFound(new ApiError("no_encontrado", "Evento no encontrado"));
+        }
+        catch (PreguntaNoEncontradaException)
+        {
+            return NotFound(new ApiError("no_encontrado", "Pregunta no encontrada"));
+        }
+        catch (FormatoInvalidoException ex) when (ex.Message.Contains("ya_seleccionada"))
+        {
+            return Conflict(new ApiError("pregunta_ya_seleccionada", ex.Message));
+        }
+        catch (FormatoInvalidoException ex) when (ex.Message.Contains("completa"))
+        {
+            return Conflict(new ApiError("seleccion_completa", ex.Message));
+        }
+        catch (FormatoInvalidoException ex)
+        {
+            return BadRequest(new ApiError(ex.Message, ex.Message));
+        }
+        catch (PreguntasCongeladasException)
+        {
+            return Conflict(new ApiError("preguntas_congeladas", "Las preguntas del evento estan congeladas"));
+        }
+        catch (EventoNoDisponibleException ex)
+        {
+            return Conflict(new ApiError("evento_no_disponible", ex.Message, new { estado = ex.Estado.ToString() }));
+        }
+    }
+
+    [HttpPost("{eventoId:int}/preguntas/seleccion-aleatoria")]
+    public async Task<IActionResult> SeleccionarPreguntasAleatoria(
+        int eventoId, [FromBody] SeleccionPreguntasRequest request, CancellationToken ct)
+    {
+        try
+        {
+            var seleccionadas = await _preguntaService.SeleccionarAsync(eventoId, request, ct);
+            return StatusCode(StatusCodes.Status201Created, seleccionadas);
+        }
+        catch (EventoNoEncontradoException)
+        {
+            return NotFound(new ApiError("no_encontrado", "Evento no encontrado"));
+        }
+        catch (FormatoInvalidoException ex)
+        {
+            return BadRequest(new ApiError(ex.Message, ex.Message));
+        }
+        catch (PreguntasCongeladasException)
+        {
+            return Conflict(new ApiError("preguntas_congeladas", "Las preguntas del evento estan congeladas"));
+        }
+        catch (SeleccionInsuficienteException ex)
+        {
+            return Conflict(new ApiError("seleccion_insuficiente", ex.Message, new { disponibles = ex.Disponibles, solicitadas = ex.Solicitadas }));
+        }
+        catch (EventoNoDisponibleException ex)
+        {
+            return Conflict(new ApiError("evento_no_disponible", ex.Message, new { estado = ex.Estado.ToString() }));
+        }
+    }
+
+    [HttpPost("{eventoId:int}/preguntas/confirmar")]
+    public async Task<IActionResult> ConfirmarPreguntas(int eventoId, CancellationToken ct)
+    {
+        try
+        {
+            await _preguntaService.ConfirmarAsync(eventoId, ct);
+            var lista = await _preguntaService.ListarPorEventoAsync(eventoId, ct);
+            return Ok(new { mensaje = "Preguntas congeladas", preguntas_congeladas = true, total = lista.Count });
+        }
+        catch (EventoNoEncontradoException)
+        {
+            return NotFound(new ApiError("no_encontrado", "Evento no encontrado"));
+        }
+        catch (PreguntasCongeladasException)
+        {
+            return Conflict(new ApiError("preguntas_congeladas", "Las preguntas del evento estan congeladas"));
+        }
+        catch (EventoNoDisponibleException ex)
+        {
+            return Conflict(new ApiError("evento_no_disponible", ex.Message, new { estado = ex.Estado.ToString() }));
+        }
+        catch (FormatoInvalidoException ex)
+        {
+            return BadRequest(new ApiError(ex.Message, ex.Message));
+        }
+    }
 }

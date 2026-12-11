@@ -196,12 +196,21 @@ Los valores por defecto de `SEED_ORGANIZADOR_PASSWORD` y `SEED_ADMIN_PASSWORD` s
 
 `JWT_KEY` debe generarse con `openssl rand -base64 48` y tener **>=32 bytes**; si falta o es corta la API no arranca en dev/prod. `JWT_ISSUER`/`JWT_AUDIENCE` tienen default `LiveContest` pero se recomienda explicitarlos. Ver seccion [Variables de entorno (Auth)](#variables-de-entorno-auth) y [`plan/hardening-add-auth.md`](plan/hardening-add-auth.md) para HSTS, `ForwardedHeaders` y CORS.
 
+## Panel administrativo (admin-panel-ui — completado 10/12/2026)
+
+**Estado:** Completado — 21/21 tasks. `admin-panel-ui` consume todas las APIs previas (`auth`, `question-bank`, `catalog-and-favorites`, `media-upload`, `contest-realtime`) y expone panel SvelteKit con SignalR.
+
+- **Shell y auth:** SvelteKit 3 + Svelte 5 runes, `src/lib/stores/auth.svelte.ts` (`$state` token/role/organizadorId, `login`/`logout`, `isPlatformAdmin`), `src/lib/api.ts` (`Authorization: Bearer`, 401→logout+`/login`, 409/400 con `details`), `src/routes/(auth)/login/+page.svelte` (`?redirect=`), `src/routes/(admin)/+layout.svelte` (guard `$effect`, `Sidebar` filtrado por `role`, `Topbar`, `Toast`, `Modal`, responsive <768px).
+- **Gestión:** organizadores solo `PlatformAdmin` (`/admin/organizadores`), eventos CRUD/estados/duplicar (`/admin/eventos` + `EventoForm`), preguntas CRUD/import CSV (`/admin/preguntas` + `PreguntaForm`), elementos CRUD/import/MinIO/thumb (`/admin/elementos` + `ElementoForm`), preparación evento 15 preguntas congelables (`/admin/eventos/[id]/preparacion`), participantes (`/admin/eventos/[id]/participantes` + export CSV), métricas (`/admin/eventos/[id]/metricas` con `popularidad 3/2/1` + ranking).
+- **Operación en vivo:** `src/lib/contestHub.ts` (`HubConnectionBuilder` `/hub/contest` con `accessTokenFactory`, `withAutomaticReconnect([0,1000,2000,4000,10000])`, `connect/rejoin/on*`), `src/lib/stores/contest.svelte.ts` (`tiempoRestante` `setInterval 250ms` server-authoritative), `src/routes/admin/eventos/[id]/operacion/+page.svelte` (`EN_VIVO`, `conectados/respondieron`, `Pregunta 7/15` + barra `18s/35s`, `TOP 5`, controles `POST /concurso/iniciar|pausar|reanudar|siguiente|cancelar` + `Rejoin`).
+- **Post-concurso:** `src/routes/admin/eventos/[id]/resultado/+page.svelte` (`GET /resultado` ganador + 3 `Favorito.ElementoSnapshot` thumb inmutable `SET NULL` + ranking `empate_compartido` + export).
+- **Infra:** `docker-compose.yml` (api, postgres, minio, frontend `PUBLIC_API_URL=http://api:5000`), `frontend/Dockerfile` (`adapter-node` Node 22), `nginx/default.conf` (`location /hub/` con `proxy_http_version 1.1`, `Upgrade`, `Connection "upgrade"`, `proxy_read_timeout 3600s`). Validado con `docker compose config` y `npm run check` 0 errors / `npm run lint` 0 errors / `npm run build` OK.
+- **Tests:** Playwright `frontend/tests/admin-panel.spec.ts` (login→crear evento→añadir 15 preguntas→confirmar→operación mock Hub sin `correcta_idx`→resultado + guard `PlatformAdmin`), `WebApplicationFactory` flujo admin en `api/LiveContest.Tests/FlujoCompletoTests` y `FlujoCompletoConcursoTests` (15 preguntas + countdown 60s + scoring 150/133 + ranking desempate + rate-limit).
+
+Ver `context/admin.md`, `context/roadmap.md` (Change 8), `openspec/changes/admin-panel-ui/` y `openspec/specs/admin-panel/spec.md`.
+
 ## Proximo paso
 
-El change `participant-registration` está en progreso (tasks 1-4.1 completas, tasks 5-6 pendientes). `add-auth` ya está cerrado (JWT, rate limiting y seed). Para terminar `participant-registration`:
+`winner-and-prizes` (identificación ganador con desempate, confirmación operador, sorteo consuelo aleatorio, gestión premios `pendiente→contactado→entregado`, exportación resultados) — depende de `admin-panel-ui`. `contest-realtime`, `catalog-and-favorites`, `media-upload` y `admin-panel-ui` ya completados (196 tests + panel operativo). Ejecutar `openspec archive admin-panel-ui` tras review y luego `/opsx-propose winner-and-prizes`.
 
-1. Implementar tasks 5.1-5.3 (tests de integración `ParticipantesApiTests`, `MultiTenancy` y `FlujoCompleto` con `LiveContestFactory` + `X-Participant-Code`).
-2. Verificación final 6.1: `dotnet build` + `dotnet test` + `docker compose config` (resuelve `RATE_LIMIT_PARTICIPANT_REGISTRO`) + smoke manual (registro 201/409, `GET /me` 200/401 por header y query, `PUT /me`, listar `200` propietario vs `404` cross-tenant, `409` en `en_vivo`).
-3. Una vez cerrado `participant-registration`, continuar con el siguiente change del roadmap (`question-bank` → `catalog-and-favorites` → `contest-realtime`).
-
-Ver plan del change en `openspec/changes/participant-registration/` (`proposal.md`, `design.md`, `tasks.md`).
+Ver roadmap completo en `context/roadmap.md`.
