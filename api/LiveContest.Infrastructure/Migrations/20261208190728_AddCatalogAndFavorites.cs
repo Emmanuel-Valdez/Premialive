@@ -20,13 +20,7 @@ namespace LiveContest.Infrastructure.Migrations
                 nullable: false,
                 defaultValue: false);
 
-            migrationBuilder.AlterColumn<string>(
-                name: "Imagenes",
-                table: "Elementos",
-                type: "jsonb",
-                nullable: false,
-                oldClrType: typeof(List<string>),
-                oldType: "text[]");
+            migrationBuilder.Sql(@"ALTER TABLE ""Elementos"" ALTER COLUMN ""Imagenes"" TYPE jsonb USING to_jsonb(""Imagenes"");");
 
             migrationBuilder.AddColumn<DateTime>(
                 name: "CreatedAt",
@@ -201,13 +195,7 @@ namespace LiveContest.Infrastructure.Migrations
                 name: "UpdatedAt",
                 table: "Elementos");
 
-            migrationBuilder.AlterColumn<List<string>>(
-                name: "Imagenes",
-                table: "Elementos",
-                type: "text[]",
-                nullable: false,
-                oldClrType: typeof(string),
-                oldType: "jsonb");
+            migrationBuilder.Sql(@"ALTER TABLE ""Elementos"" ALTER COLUMN ""Imagenes"" TYPE text[] USING ARRAY(SELECT jsonb_array_elements_text(""Imagenes""));");
         }
     }
 }

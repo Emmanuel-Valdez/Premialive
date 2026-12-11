@@ -1,8 +1,15 @@
 <script lang="ts">
 	import { apiFetch, ApiError, getToken } from '../../../../../lib/api';
 	import { toast } from '../../../../../lib/stores/toast.svelte';
+	import { contestStore } from '../../../../../lib/stores/contest.svelte';
+	import { createContestHub } from '../../../../../lib/contestHub';
 	import { PUBLIC_API_URL } from '$app/env/public';
-	import { getEventoId, formatPrecio, formatNumber } from '../../../../../lib/utils/evento';
+	import {
+		getEventoId,
+		formatPrecio,
+		formatNumber,
+		formatFecha
+	} from '../../../../../lib/utils/evento';
 	import {
 		normalizeFavorito,
 		normalizeRankingEntry,
@@ -11,7 +18,7 @@
 	import { exportCsvViaFetch, generateRankingCsv } from '../../../../../lib/utils/csv';
 	import Pagination from '../../../../../lib/components/Pagination.svelte';
 	import EstadoBadge from '../../../../../lib/components/EstadoBadge.svelte';
-	import ExportButton from '../../../../../lib/components/ExportButton.svelte';
+	import Modal from '../../../../../lib/components/Modal.svelte';
 
 	type Evento = {
 		id: number;
@@ -84,6 +91,48 @@
 	);
 
 	let exportingRanking = $state(false);
+	let exportingResultado = $state(false);
+	let exportingPremios = $state(false);
+
+	// Winner / premios state (Stage 7)
+	let ganadorConfirmado = $state(false);
+	let ganadorConfirmadoAt = $state<string | null>(null);
+	let ganadorConfirmadoPor = $state<string | null>(null);
+	let consueloHabilitado = $state(false);
+	let consueloPremioTxt = $state<string | null>(null);
+	let consueloMinRespuestas = $state<number | null>(null);
+	let consueloGanadorId = $state<number | null>(null);
+	let consueloGanadorNombre = $state<string | null>(null);
+	let consueloSorteadoAt = $state<string | null>(null);
+	let consueloSorteoSeed = $state<string | null>(null);
+	// eslint-disable-next-line @typescript-eslint/no-unused-vars
+	let consueloSnapshotJson = $state<string | null>(null);
+	let consueloDescartadoAt = $state<string | null>(null);
+	let consueloSorteado = $state(false);
+	// eslint-disable-next-line @typescript-eslint/no-unused-vars
+	let consueloDescartado = $state(false);
+	let elegiblesCount = $state<number | null>(null);
+	let sorteosPrevios = $state(0);
+	let premios = $state<Array<Record<string, unknown>>>([]);
+	let premiosLoading = $state(false);
+	let premiosError = $state<string | null>(null);
+	// eslint-disable-next-line @typescript-eslint/no-unused-vars
+	let eventoPremioDesc = $state<string | null>(null);
+
+	let confirmingGanador = $state(false);
+	let showConfirmGanadorModal = $state(false);
+	let sortingConsuelo = $state(false);
+	let showSortearConfirm = $state(false);
+	let showResortearConfirm = $state(false);
+	let showDescartarConfirm = $state(false);
+	let descartandoConsuelo = $state(false);
+	let updatingPremioId = $state<number | null>(null);
+
+	let liveBanner = $state<string | null>(null);
+	let liveBannerType = $state<'success' | 'info'>('success');
+	let hubInstance: ReturnType<typeof createContestHub> | null = null;
+	let hubUnsub: Array<() => void> = [];
+	let liveBannerTimeout: ReturnType<typeof setTimeout> | null = null;
 
 	// Derived empate
 	let isEmpate = $derived.by(() => {
@@ -116,6 +165,8 @@
 		return [];
 	});
 
+	let isArchivado = $derived(evento?.estado === 'archivado');
+
 	$effect(() => {
 		if (typeof window !== 'undefined') {
 			const id = getEventoId();
@@ -137,6 +188,270 @@
 				void loadEvento();
 			}
 		}
+	});
+
+	// Live banner helper
+	function showLiveBanner(msg: string, type: 'success' | 'info' = 'success') {
+		liveBanner = msg;
+		liveBannerType = type;
+		if (liveBannerTimeout) clearTimeout(liveBannerTimeout);
+		liveBannerTimeout = setTimeout(() => {
+			liveBanner = null;
+		}, 5000);
+	}
+
+	// Helpers to extract flags from any payload (snake/camel/Pascal)
+	function getBoolFlag(payload: Record<string, unknown>, ...keys: string[]): boolean | undefined {
+		for (const k of keys) {
+			const v = payload[k];
+			if (typeof v === 'boolean') return v;
+		}
+		return undefined;
+	}
+	function getStringFlag(payload: Record<string, unknown>, ...keys: string[]): string | null {
+		for (const k of keys) {
+			const v = payload[k];
+			if (typeof v === 'string' && v.trim() !== '') return v;
+		}
+		return null;
+	}
+	function getNumberFlag(payload: Record<string, unknown>, ...keys: string[]): number | null {
+		for (const k of keys) {
+			const v = payload[k];
+			if (typeof v === 'number' && !Number.isNaN(v)) return v;
+			if (typeof v === 'string' && v.trim() !== '' && !Number.isNaN(Number(v))) return Number(v);
+		}
+		return null;
+	}
+
+	function applyEventoFlags(data: Record<string, unknown>) {
+		const gc = getBoolFlag(data, 'ganador_confirmado', 'ganadorConfirmado', 'GanadorConfirmado');
+		if (typeof gc === 'boolean') ganadorConfirmado = gc;
+		else if (
+			getNumberFlag(
+				data,
+				'ganador_participante_id',
+				'ganadorParticipanteId',
+				'GanadorParticipanteId'
+			) != null
+		) {
+			ganadorConfirmado = true;
+		}
+		const gAt = getStringFlag(
+			data,
+			'ganador_confirmado_at',
+			'ganadorConfirmadoAt',
+			'GanadorConfirmadoAt'
+		);
+		if (gAt) ganadorConfirmadoAt = gAt;
+		const gPor = getStringFlag(
+			data,
+			'ganador_confirmado_por',
+			'ganadorConfirmadoPor',
+			'GanadorConfirmadoPor'
+		);
+		if (gPor) ganadorConfirmadoPor = gPor;
+		const ch = getBoolFlag(data, 'consuelo_habilitado', 'consueloHabilitado', 'ConsueloHabilitado');
+		if (typeof ch === 'boolean') consueloHabilitado = ch;
+		const premioCons = getStringFlag(data, 'premio_consuelo', 'premioConsuelo', 'PremioConsuelo');
+		if (premioCons) consueloPremioTxt = premioCons;
+		else if (data['premio_consuelo'] === null) {
+			// keep null
+		}
+		const minR = getNumberFlag(
+			data,
+			'consuelo_min_respuestas',
+			'consueloMinRespuestas',
+			'ConsueloMinRespuestas'
+		);
+		if (minR != null) consueloMinRespuestas = minR;
+		const cgid = getNumberFlag(
+			data,
+			'consuelo_ganador_id',
+			'consueloGanadorId',
+			'ConsueloGanadorId'
+		);
+		if (cgid != null) consueloGanadorId = cgid;
+		const cSorteadoAt = getStringFlag(
+			data,
+			'consuelo_sorteado_at',
+			'consueloSorteadoAt',
+			'ConsueloSorteadoAt'
+		);
+		if (cSorteadoAt) consueloSorteadoAt = cSorteadoAt;
+		const cSeed = getStringFlag(
+			data,
+			'consuelo_sorteo_seed',
+			'consueloSorteoSeed',
+			'ConsueloSorteoSeed'
+		);
+		if (cSeed) consueloSorteoSeed = cSeed;
+		const cSnap = getStringFlag(
+			data,
+			'consuelo_snapshot_json',
+			'consueloSnapshotJson',
+			'ConsueloSnapshotJson'
+		);
+		if (cSnap) consueloSnapshotJson = cSnap;
+		const cDesc = getStringFlag(
+			data,
+			'consuelo_descartado_at',
+			'consueloDescartadoAt',
+			'ConsueloDescartadoAt'
+		);
+		if (cDesc) consueloDescartadoAt = cDesc;
+		const cs = getBoolFlag(data, 'consuelo_sorteado', 'consueloSorteado', 'ConsueloSorteado');
+		if (typeof cs === 'boolean') consueloSorteado = cs;
+		else if (cgid != null && cSorteadoAt) consueloSorteado = true;
+		const cd = getBoolFlag(data, 'consuelo_descartado', 'consueloDescartado', 'ConsueloDescartado');
+		if (typeof cd === 'boolean') consueloDescartado = cd;
+		else if (cDesc) consueloDescartado = true;
+		const eleg = getNumberFlag(data, 'elegibles_count', 'elegiblesCount', 'ElegiblesCount');
+		if (eleg != null) elegiblesCount = eleg;
+		else if (cSnap) {
+			try {
+				const arr = JSON.parse(cSnap) as unknown[];
+				if (Array.isArray(arr)) elegiblesCount = arr.length;
+			} catch {
+				// ignore
+			}
+		}
+		const sp = getNumberFlag(data, 'sorteos_previos', 'sorteosPrevios', 'SorteosPrevios');
+		if (sp != null) sorteosPrevios = sp;
+	}
+
+	function applyPremiosPayload(data: Record<string, unknown>) {
+		applyEventoFlags(data);
+		const gc2 = getBoolFlag(data, 'ganador_confirmado');
+		if (typeof gc2 === 'boolean') ganadorConfirmado = gc2;
+		const premiosRaw =
+			(data['premios'] as unknown[]) ??
+			(data['Premios'] as unknown[]) ??
+			(data['items'] as unknown[]) ??
+			[];
+		if (Array.isArray(premiosRaw)) {
+			premios = (premiosRaw as Record<string, unknown>[]).map((p) => {
+				// normalize estado to snake lowercase
+				const rawEstado = (p['estado'] as string) ?? (p['Estado'] as string) ?? 'pendiente';
+				const estadoNorm = String(rawEstado).toLowerCase();
+				return { ...p, estado: estadoNorm };
+			});
+			// Try to extract consuelo ganador nombre from premio consuelo
+			const premioConsuelo = premios.find(
+				(p) =>
+					String((p['tipo'] as string) ?? (p['Tipo'] as string) ?? '').toLowerCase() === 'consuelo'
+			);
+			if (premioConsuelo) {
+				const part = premioConsuelo['participante'] as Record<string, unknown> | undefined;
+				if (part) {
+					const n = (part['nombre'] as string) ?? (part['Nombre'] as string) ?? null;
+					if (n) consueloGanadorNombre = n;
+				}
+				const notas = (premioConsuelo['notas'] as string) ?? '';
+				if (notas.includes('Re-sorteo')) {
+					const cnt = (notas.match(/Re-sorteo/gi) ?? []).length;
+					sorteosPrevios = cnt;
+				}
+			}
+			// For principal premio, maybe actualizar elegibles? no
+		} else {
+			premios = [];
+		}
+	}
+
+	// Hub lifecycle for resultado: banners en vivo + Rejoin propagation
+	$effect(() => {
+		if (typeof window === 'undefined') return;
+		if (eventoId === 0) return;
+		if (hubInstance) return;
+		let cancelled = false;
+		(async () => {
+			try {
+				const hub = createContestHub(() => getToken());
+				if (cancelled) return;
+				hubInstance = hub;
+				const offGanador = hub.onGanadorConfirmado((payload: unknown) => {
+					const p = payload as Record<string, unknown>;
+					contestStore.handleGanadorConfirmado(p);
+					applyEventoFlags(p);
+					ganadorConfirmado = true;
+					// Try extract participante_id from payload
+					const gid =
+						(p['ganador_participante_id'] as number) ??
+						(p['ganadorParticipanteId'] as number) ??
+						((p['ganador'] as Record<string, unknown>)?.['participante_id'] as number) ??
+						null;
+					if (typeof gid === 'number') {
+						// leave ganadorConfirmadoId implicit
+					}
+					showLiveBanner('Ganador confirmado — broadcast en vivo', 'success');
+					toast.success('Ganador confirmado (en vivo)');
+					void loadResultadoAndRanking();
+				});
+				const offConsuelo = hub.onConsueloSorteado((payload: unknown) => {
+					const p = payload as Record<string, unknown>;
+					contestStore.handleConsueloSorteado(p);
+					applyEventoFlags(p);
+					consueloSorteado = true;
+					const eleg = (p['elegibles_count'] as number) ?? (p['elegiblesCount'] as number) ?? null;
+					if (typeof eleg === 'number') elegiblesCount = eleg;
+					showLiveBanner('Consuelo sorteado — broadcast en vivo', 'success');
+					toast.success('Consuelo sorteado (en vivo)');
+					void loadResultadoAndRanking();
+				});
+				const offState = hub.onContestState((payload: unknown) => {
+					const p = payload as Record<string, unknown>;
+					contestStore.handleContestState(p);
+					applyEventoFlags(p);
+				});
+				hubUnsub.push(offGanador, offConsuelo, offState);
+				hub.onReconnected(async () => {
+					try {
+						const lastIdx = contestStore.preguntaActual?.indice ?? -1;
+						const idx = lastIdx >= 0 ? lastIdx : 0;
+						const state = (await hub.rejoin(eventoId, idx)) as Record<string, unknown>;
+						if (state) {
+							contestStore.handleContestState(state);
+							applyEventoFlags(state);
+							toast.info('Re-sincronizado: contest_state con premios');
+						}
+					} catch (e) {
+						if (e instanceof Error) toast.error(`Rejoin falló: ${e.message}`);
+					}
+				});
+				try {
+					const st = (await hub.connect(eventoId)) as Record<string, unknown>;
+					if (st) {
+						contestStore.handleContestState(st);
+						applyEventoFlags(st);
+					}
+				} catch {
+					// hub connect may fail if no live contest; not critical for resultado
+				}
+			} catch {
+				// ignore hub init errors
+			}
+		})();
+		return () => {
+			cancelled = true;
+			for (const off of hubUnsub) {
+				try {
+					off();
+				} catch {
+					// ignore
+				}
+			}
+			hubUnsub = [];
+			if (hubInstance) {
+				try {
+					hubInstance.disconnect();
+				} catch {
+					// ignore
+				}
+				hubInstance = null;
+			}
+			if (liveBannerTimeout) clearTimeout(liveBannerTimeout);
+		};
 	});
 
 	async function loadEvento(): Promise<void> {
@@ -168,12 +483,24 @@
 			} else ev.estado = String(ev.estado).toLowerCase();
 			evento = ev;
 			estadoActual = ev.estado;
-			if (ev.estado !== 'finalizado') {
+			// propagate flags to local state + store
+			applyEventoFlags(data as Record<string, unknown>);
+			try {
+				contestStore.handleContestState(data as Record<string, unknown>);
+			} catch {
+				// ignore
+			}
+			const premioDesc = (data['premio'] as string) ?? (data['Premio'] as string) ?? null;
+			if (premioDesc) eventoPremioDesc = premioDesc;
+			// finalizado y archivado permiten ver resultado/premios; otros estados muestran banner no finalizado
+			if (ev.estado !== 'finalizado' && ev.estado !== 'archivado') {
 				isNotFinalizado = true;
 				resultadoLoading = false;
 				rankingLoading = false;
+				premiosLoading = false;
 				resultadoError = null;
 				rankingError = null;
+				premiosError = null;
 			} else {
 				isNotFinalizado = false;
 				void loadResultadoAndRanking();
@@ -185,6 +512,7 @@
 			eventoLoading = false;
 			resultadoLoading = false;
 			rankingLoading = false;
+			premiosLoading = false;
 			return;
 		} finally {
 			eventoLoading = false;
@@ -195,16 +523,65 @@
 		if (!eventoId) return;
 		resultadoLoading = true;
 		rankingLoading = true;
+		premiosLoading = true;
 		resultadoError = null;
 		rankingError = null;
+		premiosError = null;
 		isNotFinalizado = false;
 
 		const resultadoPromise = apiFetch<Record<string, unknown>>(
 			`/api/eventos/${eventoId}/resultado`
 		);
 		const rankingPromise = apiFetch<Record<string, unknown>>(`/api/eventos/${eventoId}/ranking`);
+		const premiosPromise = apiFetch<Record<string, unknown>>(`/api/eventos/${eventoId}/premios`);
+		const eventoPromise = apiFetch<Record<string, unknown>>(`/api/eventos/${eventoId}`);
 
-		const [resResultado, resRanking] = await Promise.allSettled([resultadoPromise, rankingPromise]);
+		const [resResultado, resRanking, resPremios, resEventoDetalle] = await Promise.allSettled([
+			resultadoPromise,
+			rankingPromise,
+			premiosPromise,
+			eventoPromise
+		]);
+
+		// Refresh evento + flags from detalle (tenant-aware, with Bearer)
+		if (resEventoDetalle.status === 'fulfilled') {
+			try {
+				const data = resEventoDetalle.value as Record<string, unknown>;
+				const ev: Evento = {
+					id: (data['id'] as number) ?? (data['Id'] as number) ?? eventoId,
+					nombre: (data['nombre'] as string) ?? (data['Nombre'] as string) ?? evento?.nombre ?? '',
+					slug: (data['slug'] as string) ?? (data['Slug'] as string) ?? evento?.slug ?? '',
+					estado: String(
+						(data['estado'] as string) ?? (data['Estado'] as string) ?? evento?.estado ?? 'borrador'
+					).toLowerCase(),
+					...data
+				} as Evento;
+				if (typeof ev.estado === 'number') {
+					const map: Record<number, string> = {
+						0: 'borrador',
+						1: 'programado',
+						2: 'en_preparacion',
+						3: 'en_vivo',
+						4: 'finalizado',
+						5: 'archivado',
+						6: 'cancelado'
+					};
+					ev.estado = map[ev.estado as unknown as number] ?? String(ev.estado);
+				} else ev.estado = String(ev.estado).toLowerCase();
+				evento = ev;
+				estadoActual = ev.estado;
+				applyEventoFlags(data);
+				try {
+					contestStore.handleContestState(data);
+				} catch {
+					// ignore
+				}
+				const premioDesc2 = (data['premio'] as string) ?? (data['Premio'] as string) ?? null;
+				if (premioDesc2) eventoPremioDesc = premioDesc2;
+			} catch {
+				// ignore
+			}
+		}
 
 		// Handle resultado
 		if (resResultado.status === 'fulfilled') {
@@ -308,6 +685,14 @@
 						perfectas: first.perfectas,
 						posicion: first.posicion
 					};
+				}
+
+				// Merge ganador_confirmado / consuelo flags from /resultado (snake_case)
+				try {
+					applyEventoFlags(data);
+					contestStore.handleContestState(data as Record<string, unknown>);
+				} catch {
+					// ignore
 				}
 
 				resultadoError = null;
@@ -440,10 +825,47 @@
 			rankingLoading = false;
 		}
 
+		// Handle premios (独立: no bloquea resultado/ranking, tenant-aware 404)
+		if (resPremios.status === 'fulfilled') {
+			try {
+				const data = resPremios.value as Record<string, unknown>;
+				applyPremiosPayload(data);
+				premiosError = null;
+			} catch (e) {
+				premiosError = e instanceof Error ? e.message : 'Error al procesar premios';
+			} finally {
+				premiosLoading = false;
+			}
+		} else {
+			const reason = resPremios.reason;
+			if (reason instanceof ApiError) {
+				if (reason.status === 404) {
+					premiosError = 'Evento no encontrado';
+					if (!resultadoError && !rankingError) toast.error('Evento no encontrado');
+					premios = [];
+				} else if (reason.status === 401) {
+					premiosError = reason.message;
+					premios = [];
+				} else {
+					premiosError = reason.message;
+					if (!resultadoError && !rankingError) toast.error(reason.message);
+					premios = [];
+				}
+			} else if (reason instanceof Error) {
+				premiosError = reason.message;
+				premios = [];
+			} else {
+				premiosError = 'Error al cargar premios';
+				premios = [];
+			}
+			premiosLoading = false;
+		}
+
 		// If both failed due to not finalizado, ensure flag
 		if (isNotFinalizado) {
 			resultadoLoading = false;
 			rankingLoading = false;
+			premiosLoading = false;
 		}
 
 		// If ganador still null and ranking has data, derive ganador
@@ -474,6 +896,255 @@
 					tiempoPromedio: r.tiempoPromedio,
 					empateCompartido: true
 				}));
+		}
+	}
+
+	// --- Ganador confirmación ---
+	async function confirmarGanador(): Promise<void> {
+		if (!eventoId) return;
+		if (isArchivado) {
+			toast.error('Evento archivado — no se puede confirmar ganador');
+			return;
+		}
+		confirmingGanador = true;
+		try {
+			const res = await apiFetch<Record<string, unknown>>(
+				`/api/eventos/${eventoId}/premios/ganador/confirmar`,
+				{ method: 'POST' }
+			);
+			ganadorConfirmado = true;
+			const at =
+				(res['ganador_confirmado_at'] as string) ?? (res['GanadorConfirmadoAt'] as string) ?? null;
+			if (at) ganadorConfirmadoAt = at;
+			const por = (res['ganador_confirmado_por'] as string) ?? null;
+			if (por) ganadorConfirmadoPor = por;
+			try {
+				contestStore.handleGanadorConfirmado(res as Record<string, unknown>);
+			} catch {
+				// ignore
+			}
+			showLiveBanner('Ganador confirmado', 'success');
+			toast.success('Ganador confirmado');
+			await loadResultadoAndRanking();
+		} catch (err: unknown) {
+			if (err instanceof ApiError) {
+				if (
+					err.status === 409 &&
+					(err.code.includes('ya_confirmado') ||
+						err.code.includes('ya_sorteado') ||
+						err.message.toLowerCase().includes('ya confirm'))
+				) {
+					ganadorConfirmado = true;
+					toast.success('Ganador ya confirmado (idempotente)');
+					await loadResultadoAndRanking();
+				} else if (err.status === 404) {
+					toast.error('Evento no encontrado (404 cross-tenant)');
+				} else if (err.status === 401) {
+					toast.error('No autenticado (401)');
+				} else if (err.status === 409 && err.code.includes('concurso_no_finalizado')) {
+					toast.error('Concurso no finalizado');
+				} else if (err.status === 409 && err.code.includes('evento_archivado')) {
+					toast.error('Evento archivado');
+				} else toast.error(err.message);
+			} else if (err instanceof Error) toast.error(err.message);
+			else toast.error('Error al confirmar ganador');
+		} finally {
+			confirmingGanador = false;
+			showConfirmGanadorModal = false;
+		}
+	}
+
+	// --- Consuelo ---
+	async function sortearConsuelo(forzar = false): Promise<void> {
+		if (!eventoId) return;
+		if (!ganadorConfirmado) {
+			toast.error('Primero confirmar ganador');
+			return;
+		}
+		if (isArchivado) {
+			toast.error('Evento archivado — no se puede sortear');
+			return;
+		}
+		sortingConsuelo = true;
+		try {
+			const url = forzar
+				? `/api/eventos/${eventoId}/premios/consuelo/sortear?forzar=true`
+				: `/api/eventos/${eventoId}/premios/consuelo/sortear`;
+			const res = await apiFetch<Record<string, unknown>>(url, { method: 'POST' });
+			const gid =
+				(res['consuelo_ganador_id'] as number) ?? (res['consuelo_ganadorId'] as number) ?? null;
+			if (typeof gid === 'number') consueloGanadorId = gid;
+			const gnombre = (res['consuelo_ganador_nombre'] as string) ?? null;
+			if (gnombre) consueloGanadorNombre = gnombre;
+			const at = (res['consuelo_sorteado_at'] as string) ?? null;
+			if (at) consueloSorteadoAt = at;
+			const seed = (res['consuelo_sorteo_seed'] as string) ?? null;
+			if (seed) consueloSorteoSeed = seed;
+			const eleg = (res['elegibles_count'] as number) ?? null;
+			if (typeof eleg === 'number') elegiblesCount = eleg;
+			consueloSorteado = true;
+			consueloDescartado = false;
+			consueloDescartadoAt = null;
+			try {
+				contestStore.handleConsueloSorteado(res as Record<string, unknown>);
+			} catch {
+				// ignore
+			}
+			showLiveBanner(
+				forzar ? 'Re-sorteo consuelo realizado — auditado' : 'Consuelo sorteado',
+				'success'
+			);
+			toast.success(forzar ? 'Re-sorteo realizado (auditado)' : 'Consuelo sorteado');
+			await loadResultadoAndRanking();
+		} catch (err: unknown) {
+			if (err instanceof ApiError) {
+				if (err.status === 409 && err.code.includes('ya_sorteado') && !forzar) {
+					toast.error('Ya sorteado — use Re-sortear con forzar');
+				} else if (err.status === 409 && err.code.includes('consuelo_no_habilitado')) {
+					toast.error('Consuelo no habilitado');
+				} else if (err.status === 409 && err.code.includes('ganador_no_confirmado')) {
+					toast.error('Ganador no confirmado aún');
+				} else if (err.status === 409 && err.code.includes('sin_elegibles')) {
+					toast.error('Sin elegibles para consuelo');
+				} else if (err.status === 404) toast.error('Evento no encontrado (404 cross-tenant)');
+				else if (err.status === 401) toast.error('No autenticado');
+				else toast.error(err.message);
+			} else if (err instanceof Error) toast.error(err.message);
+			else toast.error('Error al sortear consuelo');
+		} finally {
+			sortingConsuelo = false;
+			showSortearConfirm = false;
+			showResortearConfirm = false;
+		}
+	}
+
+	async function descartarConsuelo(): Promise<void> {
+		if (!eventoId) return;
+		if (isArchivado) {
+			toast.error('Evento archivado');
+			return;
+		}
+		descartandoConsuelo = true;
+		try {
+			const res = await apiFetch<Record<string, unknown>>(
+				`/api/eventos/${eventoId}/premios/consuelo/descartar`,
+				{
+					method: 'POST'
+				}
+			);
+			const at = (res['consuelo_descartado_at'] as string) ?? null;
+			if (at) consueloDescartadoAt = at;
+			consueloDescartado = true;
+			consueloSorteado = false;
+			toast.success('Consuelo descartado — permite archivar');
+			showLiveBanner('Consuelo descartado', 'info');
+			await loadResultadoAndRanking();
+		} catch (err: unknown) {
+			if (err instanceof ApiError) {
+				if (err.status === 409 && err.code.includes('ya_sorteado'))
+					toast.error('Ya sorteado — no se puede descartar');
+				else if (err.status === 404) toast.error('Evento no encontrado');
+				else if (err.status === 401) toast.error('No autenticado');
+				else toast.error(err.message);
+			} else if (err instanceof Error) toast.error(err.message);
+			else toast.error('Error al descartar');
+		} finally {
+			descartandoConsuelo = false;
+			showDescartarConfirm = false;
+		}
+	}
+
+	// --- Premios estado ---
+	function estadoToIdx(s: string): number {
+		const order = ['pendiente', 'contactado', 'reservado', 'en_preparacion', 'entregado'];
+		return order.indexOf(s.toLowerCase());
+	}
+
+	async function avanzarEstado(
+		premioId: number,
+		oldEstado: string,
+		nuevoEstado: string
+	): Promise<void> {
+		if (isArchivado) {
+			toast.error('Evento archivado — no se puede modificar premios (409 evento_archivado)');
+			await loadResultadoAndRanking();
+			return;
+		}
+		const oldIdx = estadoToIdx(oldEstado);
+		const newIdx = estadoToIdx(nuevoEstado);
+		if (newIdx !== oldIdx + 1) {
+			toast.error(
+				`Transición inválida: ${oldEstado} → ${nuevoEstado} (solo avance secuencial pendiente→…→entregado)`
+			);
+			// revert UI by forcing reload
+			await loadResultadoAndRanking();
+			return;
+		}
+		updatingPremioId = premioId;
+		try {
+			await apiFetch(`/api/eventos/${eventoId}/premios/${premioId}/estado`, {
+				method: 'PATCH',
+				body: JSON.stringify({ estado: nuevoEstado })
+			});
+			toast.success(`Premio #${premioId} → ${nuevoEstado}`);
+			await loadResultadoAndRanking();
+		} catch (err: unknown) {
+			if (err instanceof ApiError) {
+				if (err.status === 409 && err.code.includes('transicion_invalida'))
+					toast.error('Transición inválida');
+				else if (err.status === 409 && err.code.includes('evento_archivado'))
+					toast.error('Evento archivado');
+				else if (err.status === 404) toast.error('Premio no encontrado (404)');
+				else if (err.status === 401) toast.error('No autenticado');
+				else toast.error(err.message);
+				await loadResultadoAndRanking();
+			} else if (err instanceof Error) toast.error(err.message);
+			else toast.error('Error al actualizar estado');
+		} finally {
+			updatingPremioId = null;
+		}
+	}
+
+	function handleEstadoChange(premioId: number, oldEstado: string, nuevo: string) {
+		void avanzarEstado(premioId, oldEstado, nuevo);
+	}
+
+	async function exportResultadoCsv(): Promise<void> {
+		if (!eventoId) return;
+		exportingResultado = true;
+		const fallback = `evento_${eventoId}_resultado.csv`;
+		const url = `${PUBLIC_API_URL}/api/eventos/${eventoId}/resultado/export?format=csv`;
+		try {
+			await exportCsvViaFetch(url, getToken(), fallback);
+			toast.success('Resultado exportado');
+		} catch (err: unknown) {
+			const status = (err as { status?: number })?.status;
+			if (status === 404) toast.error('Evento no encontrado (404 cross-tenant)');
+			else if (status === 409) toast.error('Concurso no finalizado');
+			else if (status === 401) toast.error('No autenticado');
+			else if (err instanceof Error && err.message) toast.error(err.message);
+			else toast.error('Error al exportar resultado');
+		} finally {
+			exportingResultado = false;
+		}
+	}
+
+	async function exportPremiosCsv(): Promise<void> {
+		if (!eventoId) return;
+		exportingPremios = true;
+		const fallback = `evento_${eventoId}_premios.csv`;
+		const url = `${PUBLIC_API_URL}/api/eventos/${eventoId}/premios/export?format=csv`;
+		try {
+			await exportCsvViaFetch(url, getToken(), fallback);
+			toast.success('Premios exportados');
+		} catch (err: unknown) {
+			const status = (err as { status?: number })?.status;
+			if (status === 404) toast.error('Evento no encontrado (404 cross-tenant)');
+			else if (status === 401) toast.error('No autenticado');
+			else if (err instanceof Error && err.message) toast.error(err.message);
+			else toast.error('Error al exportar premios');
+		} finally {
+			exportingPremios = false;
 		}
 	}
 
@@ -523,7 +1194,10 @@
 
 		if (!exported) {
 			try {
-				generateRankingCsv(ranking as unknown as Parameters<typeof generateRankingCsv>[0], eventoId);
+				generateRankingCsv(
+					ranking as unknown as Parameters<typeof generateRankingCsv>[0],
+					eventoId
+				);
 				toast.success('Ranking exportado (local)');
 			} catch (e) {
 				const msg = e instanceof Error ? e.message : 'Error al generar CSV local';
@@ -554,6 +1228,23 @@
 		<span aria-hidden="true">/</span>
 		<span class="text-ink font-medium">Resultado</span>
 	</div>
+
+	{#if liveBanner}
+		<div
+			class="rounded-[12px] border px-4 py-3 flex items-center justify-between gap-3 text-[13px] {liveBannerType ===
+			'success'
+				? 'bg-forest/10 border-forest/20 text-forest'
+				: 'bg-indigo/10 border-indigo/20 text-indigo'}"
+		>
+			<span class="font-medium">{liveBanner}</span>
+			<button
+				type="button"
+				onclick={() => (liveBanner = null)}
+				class="h-7 rounded-full border border-current px-3 text-[11px] opacity-70 hover:opacity-100"
+				>Cerrar</button
+			>
+		</div>
+	{/if}
 
 	{#if eventoLoading}
 		<div class="rounded-[16px] border border-border bg-white p-6 animate-pulse space-y-3">
@@ -721,6 +1412,32 @@
 					class="h-[4px] w-full bg-gradient-to-r from-amber-400 via-vermillion to-amber-500"
 				></div>
 				<div class="p-6 sm:p-8">
+					<!-- badge ganador_confirmado -->
+					<div class="flex flex-wrap items-center gap-2 mb-4">
+						{#if ganadorConfirmado}
+							<span
+								class="inline-flex items-center gap-1.5 rounded-full bg-forest text-white border border-forest px-3 py-1.5 text-[12px] font-bold"
+								>✓ Ganador confirmado</span
+							>
+							{#if ganadorConfirmadoAt}<span class="text-[11px] font-mono text-stone"
+									>{formatFecha(ganadorConfirmadoAt)}</span
+								>{/if}
+							{#if ganadorConfirmadoPor}<span class="text-[11px] text-stone"
+									>por {ganadorConfirmadoPor}</span
+								>{/if}
+						{:else}
+							<span
+								class="inline-flex items-center gap-1.5 rounded-full bg-amber-50 border border-amber-200 px-3 py-1.5 text-[12px] font-medium text-amber-800"
+								>Pendiente confirmar</span
+							>
+							{#if evento?.estado === 'archivado'}<span class="text-[11px] text-vermillion"
+									>Evento archivado — no se puede confirmar</span
+								>{/if}
+						{/if}
+						<span class="ml-auto text-[11px] font-mono text-stone/60"
+							>snapshot inmutable · thumb/webp fallback</span
+						>
+					</div>
 					{#if isEmpate}
 						<div
 							class="inline-flex items-center gap-2 rounded-full bg-amber-50 border border-amber-200 px-3 py-1.5 text-[12px] font-medium text-amber-800 mb-4"
@@ -816,6 +1533,35 @@
 								</span>
 								<span class="text-[11px] font-mono text-stone">1250 pts ejemplo · bonus 180</span>
 							</div>
+						</div>
+					{/if}
+
+					{#if !ganadorConfirmado && evento?.estado === 'finalizado'}
+						<div class="mt-6 flex flex-wrap items-center gap-3">
+							<button
+								type="button"
+								onclick={() => (showConfirmGanadorModal = true)}
+								disabled={confirmingGanador}
+								class="h-10 inline-flex items-center gap-2 rounded-[12px] bg-ink px-5 text-[13px] font-medium text-paper hover:bg-ink-muted shadow-[0_4px_14px_rgba(0,0,0,0.12)] transition disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-vermillion"
+							>
+								{#if confirmingGanador}
+									<span
+										class="h-4 w-4 animate-spin rounded-full border-2 border-paper/30 border-t-paper"
+									></span>
+									Confirmando…
+								{:else}
+									Confirmar ganador
+								{/if}
+							</button>
+							<span class="text-[11px] text-stone font-mono"
+								>POST /api/eventos/{eventoId}/premios/ganador/confirmar — idempotente (409
+								ya_confirmado)</span
+							>
+						</div>
+					{:else if ganadorConfirmado}
+						<div class="mt-4 inline-flex items-center gap-2 text-[12px] text-forest">
+							<span class="h-2 w-2 rounded-full bg-forest"></span>
+							Ganador confirmado — broadcasteado ganador_confirmado
 						</div>
 					{/if}
 
@@ -955,6 +1701,393 @@
 				</div>
 			</div>
 		{/if}
+
+		<!-- ConsueloCard -->
+		<div
+			class="rounded-[16px] border border-border bg-white overflow-hidden shadow-[0_2px_10px_rgba(0,0,0,0.04)]"
+		>
+			<div class="h-[3px] w-full bg-indigo"></div>
+			<div class="p-5 sm:p-6">
+				<div class="flex flex-wrap items-center justify-between gap-3">
+					<h2 class="font-serif text-[16px] font-semibold tracking-[-0.015em] text-ink">
+						Premio consuelo — sorteo auditable
+					</h2>
+					<div class="flex flex-wrap items-center gap-2">
+						{#if consueloHabilitado}
+							<span
+								class="inline-flex items-center gap-1.5 rounded-full bg-indigo text-white border border-indigo px-3 py-1 text-[11px] font-bold"
+								>Habilitado</span
+							>
+						{:else}
+							<span
+								class="inline-flex items-center gap-1.5 rounded-full bg-stone text-white border border-stone px-3 py-1 text-[11px] font-medium"
+								>Deshabilitado</span
+							>
+						{/if}
+						{#if elegiblesCount != null}
+							<span
+								class="inline-flex items-center rounded-full border border-border bg-white px-2.5 py-1 text-[11px] font-mono text-stone"
+								>elegibles: {elegiblesCount}</span
+							>
+						{/if}
+						{#if sorteosPrevios > 0}
+							<span
+								class="inline-flex items-center rounded-full bg-amber-50 border border-amber-200 px-2.5 py-1 text-[11px] font-mono text-amber-700"
+								>sorteos_previos: {sorteosPrevios}</span
+							>
+						{/if}
+					</div>
+				</div>
+				<p class="text-[12px] text-stone mt-2">
+					{#if consueloPremioTxt}
+						Premio: <span class="font-medium text-ink">{consueloPremioTxt}</span>
+						·
+						<span class="font-mono text-[11px]"
+							>consuelo_min_respuestas={consueloMinRespuestas ?? '—'}</span
+						>
+					{:else}
+						Premio consuelo: <span class="text-stone/60">—</span>
+					{/if}
+					{#if !consueloHabilitado}<span class="ml-2 text-[11px] text-stone"
+							>· habilitá consuelo en edición de evento</span
+						>{/if}
+				</p>
+				<div class="mt-4 rounded-[12px] border border-border bg-paper-soft/40 px-4 py-3">
+					{#if consueloSorteado && consueloGanadorId}
+						<p class="text-[13px] font-medium text-ink">
+							Sorteado: <span class="font-mono">ID {consueloGanadorId}</span>
+							{#if consueloGanadorNombre}· {consueloGanadorNombre}{/if}
+						</p>
+						<p class="text-[11px] font-mono text-stone mt-1">
+							{#if consueloSorteadoAt}· {formatFecha(consueloSorteadoAt)}{/if}
+							{#if consueloSorteoSeed}· seed {consueloSorteoSeed.slice(0, 16)}…{/if}
+							{#if elegiblesCount != null}· elegibles {elegiblesCount}{/if}
+						</p>
+						<p class="text-[11px] text-stone mt-1">
+							Audit trail: snapshot JSON + seed Base64 (32 bytes) · crypto RandomNumberGenerator
+						</p>
+					{:else if consueloDescartadoAt}
+						<p class="text-[13px] font-medium text-amber-700">Descartado</p>
+						<p class="text-[11px] font-mono text-stone mt-1">
+							{formatFecha(consueloDescartadoAt)} — permite archivar sin sorteo
+						</p>
+					{:else if consueloHabilitado}
+						<p class="text-[13px] text-stone">
+							Pendiente sorteo — elegibles: count(Respuestas) &gt;= {consueloMinRespuestas ??
+								'cantidad_preguntas'} excluyendo ganador principal
+						</p>
+						<p class="text-[11px] text-stone/60 mt-1">Excluye ganador principal automáticamente</p>
+					{:else}
+						<p class="text-[13px] text-stone/60">Consuelo deshabilitado para este evento</p>
+					{/if}
+				</div>
+				<div class="mt-4 flex flex-wrap items-center gap-2">
+					{#if consueloHabilitado && !consueloSorteado && !consueloDescartadoAt}
+						<button
+							type="button"
+							onclick={() => (showSortearConfirm = true)}
+							disabled={sortingConsuelo || !ganadorConfirmado || isArchivado}
+							class="h-10 inline-flex items-center gap-2 rounded-[12px] bg-indigo px-5 text-[13px] font-medium text-white hover:bg-indigo/90 transition disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-vermillion"
+							title={!ganadorConfirmado
+								? 'Requiere ganador confirmado'
+								: isArchivado
+									? 'Evento archivado'
+									: ''}
+						>
+							{#if sortingConsuelo}
+								<span
+									class="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white"
+								></span>
+								Sorteando…
+							{:else}
+								Sortear consuelo
+							{/if}
+						</button>
+						<button
+							type="button"
+							onclick={() => (showDescartarConfirm = true)}
+							disabled={descartandoConsuelo || !ganadorConfirmado || isArchivado}
+							class="h-10 inline-flex items-center gap-2 rounded-[12px] border border-border bg-white px-5 text-[13px] font-medium text-ink hover:bg-paper-soft transition disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-vermillion"
+						>
+							{#if descartandoConsuelo}
+								<span class="h-4 w-4 animate-spin rounded-full border-2 border-ink/20 border-t-ink"
+								></span>
+								Descartando…
+							{:else}
+								Descartar consuelo
+							{/if}
+						</button>
+					{/if}
+					{#if consueloSorteado}
+						<button
+							type="button"
+							onclick={() => (showResortearConfirm = true)}
+							disabled={sortingConsuelo || isArchivado}
+							class="h-10 inline-flex items-center gap-2 rounded-[12px] border border-amber-200 bg-amber-50 px-5 text-[13px] font-medium text-amber-800 hover:bg-amber-100 transition disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-vermillion"
+						>
+							{#if sortingConsuelo}
+								<span
+									class="h-4 w-4 animate-spin rounded-full border-2 border-amber-200 border-t-amber-600"
+								></span>
+								Re-sorteando…
+							{:else}
+								Re-sortear?forzar
+							{/if}
+						</button>
+					{/if}
+					{#if !ganadorConfirmado && consueloHabilitado}
+						<span class="text-[11px] text-amber-600 ml-2">Requiere ganador confirmado</span>
+					{/if}
+					{#if isArchivado}
+						<span class="text-[11px] text-vermillion ml-2"
+							>Evento archivado — bloqueado (409 evento_archivado)</span
+						>
+					{/if}
+				</div>
+				<p class="text-[11px] font-mono text-stone/60 mt-2">
+					POST /premios/consuelo/sortear · ?forzar=true auditable (seed + snapshot) · POST
+					/consuelo/descartar
+				</p>
+			</div>
+		</div>
+
+		<!-- Tabla Premios -->
+		<div
+			class="rounded-[16px] border border-border bg-white overflow-hidden shadow-[0_2px_10px_rgba(0,0,0,0.04)]"
+		>
+			<div class="h-[3px] w-full bg-ink"></div>
+			<div
+				class="px-5 sm:px-6 py-4 border-b border-border bg-paper-soft flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+			>
+				<div>
+					<h2 class="font-serif text-[16px] font-semibold tracking-[-0.015em] text-ink">
+						Premios — ciclo de entrega
+					</h2>
+					<p class="text-[11px] text-stone mt-1 font-mono">
+						GET /premios · PATCH /premios/{'{id}'}/estado ·
+						pendiente→contactado→reservado→en_preparacion→entregado
+					</p>
+				</div>
+				<span class="text-[11px] tracking-[0.06em] uppercase font-medium text-stone"
+					>{premios.length} premios · {premiosLoading ? 'cargando…' : ''}</span
+				>
+			</div>
+			{#if premiosLoading}
+				<div class="p-6 space-y-3 animate-pulse">
+					<div class="h-10 bg-border/30 rounded"></div>
+					<div class="h-10 bg-border/30 rounded"></div>
+				</div>
+			{:else if premiosError}
+				<div class="p-8 text-center">
+					<p class="text-[13px] text-vermillion">{premiosError}</p>
+					<button
+						type="button"
+						onclick={loadResultadoAndRanking}
+						class="mt-3 h-8 rounded-[10px] border border-border bg-white px-3 text-[12px]"
+						>Reintentar</button
+					>
+				</div>
+			{:else if premios.length === 0}
+				<div class="py-10 px-6 text-center">
+					<p class="text-[13px] text-stone">
+						Sin premios aún — confirmá ganador para crear premio principal.
+					</p>
+					<p class="text-[11px] font-mono text-stone/60 mt-1">
+						PremioEntrega pendiente se crea al confirmar ganador / sortear consuelo
+					</p>
+				</div>
+			{:else}
+				<div class="overflow-x-auto">
+					<table class="w-full text-left">
+						<thead class="bg-paper-soft border-b border-border">
+							<tr class="text-[11px] tracking-[0.08em] uppercase font-medium text-stone">
+								<th class="px-4 py-3">Tipo</th>
+								<th class="px-4 py-3">Participante</th>
+								<th class="px-3 py-3">Premio</th>
+								<th class="px-3 py-3 text-center">Estado</th>
+								<th class="px-3 py-3 hidden sm:table-cell">Actualizado</th>
+							</tr>
+						</thead>
+						<tbody class="divide-y divide-border">
+							{#each premios as p (p['id'])}
+								{@const id = p['id'] as number}
+								{@const tipo = String(
+									(p['tipo'] as string) ?? (p['Tipo'] as string) ?? ''
+								).toLowerCase()}
+								{@const estadoStr = String(
+									(p['estado'] as string) ?? (p['Estado'] as string) ?? 'pendiente'
+								).toLowerCase()}
+								{@const desc =
+									(p['descripcion_premio'] as string) ?? (p['DescripcionPremio'] as string) ?? '—'}
+								{@const participante = p['participante'] as Record<string, unknown> | null}
+								{@const nombre =
+									(participante?.['nombre'] as string) ??
+									(participante?.['Nombre'] as string) ??
+									`ID ${p['participante_id'] ?? p['ParticipanteId'] ?? '—'}`}
+								{@const updated =
+									(p['updated_at'] as string) ??
+									(p['UpdatedAt'] as string) ??
+									(p['updatedAt'] as string) ??
+									''}
+								<tr class="hover:bg-paper-soft/40 transition">
+									<td class="px-4 py-3">
+										<span
+											class="inline-flex items-center rounded-full border px-2.5 py-1 text-[11px] font-medium {tipo ===
+											'principal'
+												? 'bg-amber-50 border-amber-200 text-amber-800'
+												: 'bg-indigo/10 border-indigo/20 text-indigo'}">{tipo}</span
+										>
+									</td>
+									<td class="px-4 py-3">
+										<p
+											class="text-[13px] font-medium text-ink truncate max-w-[16ch]"
+											title={nombre}
+										>
+											{nombre}
+										</p>
+										<p class="text-[11px] font-mono text-stone">
+											ID {p['participante_id'] ?? p['ParticipanteId']}
+										</p>
+									</td>
+									<td class="px-3 py-3 text-[12px] text-stone max-w-[24ch] truncate" title={desc}
+										>{desc}</td
+									>
+									<td class="px-3 py-3 text-center">
+										<select
+											value={estadoStr}
+											disabled={isArchivado || updatingPremioId === id}
+											onchange={(e) =>
+												handleEstadoChange(id, estadoStr, (e.target as HTMLSelectElement).value)}
+											class="h-9 rounded-[10px] border border-border bg-white px-2 text-[12px] font-medium text-ink focus:border-vermillion focus:ring-4 focus:ring-vermillion/10 disabled:opacity-50"
+										>
+											<option value="pendiente">pendiente</option>
+											<option value="contactado">contactado</option>
+											<option value="reservado">reservado</option>
+											<option value="en_preparacion">en_preparacion</option>
+											<option value="entregado">entregado</option>
+										</select>
+										{#if updatingPremioId === id}<span
+												class="ml-2 h-4 w-4 inline-block animate-spin rounded-full border-2 border-ink/20 border-t-ink align-middle"
+											></span>{/if}
+									</td>
+									<td class="px-3 py-3 hidden sm:table-cell text-[11px] font-mono text-stone"
+										>{updated ? formatFecha(updated) : '—'}</td
+									>
+								</tr>
+							{/each}
+						</tbody>
+					</table>
+				</div>
+				<div class="px-4 py-3 border-t border-border bg-paper-soft text-[11px] text-stone">
+					Transición secuencial: <span class="font-mono text-ink"
+						>pendiente→contactado→reservado→en_preparacion→entregado</span
+					> · PATCH secuencial (409 transicion_invalida) · archivado bloquea (409 evento_archivado)
+				</div>
+			{/if}
+		</div>
+
+		<!-- Exportar CSV 3 botones -->
+		<div
+			class="rounded-[16px] border border-border bg-white overflow-hidden shadow-[0_2px_10px_rgba(0,0,0,0.04)]"
+		>
+			<div class="h-[3px] w-full bg-vermillion"></div>
+			<div class="p-5 sm:p-6 flex flex-col gap-4">
+				<div>
+					<h2 class="font-serif text-[16px] font-semibold tracking-[-0.015em] text-ink">
+						Exportar CSV
+					</h2>
+					<p class="text-[11px] font-mono text-stone mt-1">
+						Ranking · Resultado · Premios · Content-Disposition + BOM \uFEFF · isolated tenant 404
+					</p>
+				</div>
+				<div class="flex flex-wrap gap-3">
+					<button
+						type="button"
+						onclick={exportRankingCsv}
+						disabled={exportingRanking}
+						class="h-10 inline-flex items-center gap-2 rounded-[12px] border border-border bg-white px-5 text-[13px] font-medium text-ink hover:bg-paper-soft transition disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-vermillion"
+					>
+						{#if exportingRanking}
+							<span class="h-4 w-4 animate-spin rounded-full border-2 border-ink/20 border-t-ink"
+							></span>
+							Exportando…
+						{:else}
+							<svg
+								width="16"
+								height="16"
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="1.7"
+								aria-hidden="true"
+								><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline
+									points="7 10 12 15 17 10"
+								/><line x1="12" y1="15" x2="12" y2="3" /></svg
+							>
+							Exportar Ranking CSV
+						{/if}
+					</button>
+					<button
+						type="button"
+						onclick={exportResultadoCsv}
+						disabled={exportingResultado}
+						class="h-10 inline-flex items-center gap-2 rounded-[12px] border border-border bg-white px-5 text-[13px] font-medium text-ink hover:bg-paper-soft transition disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-vermillion"
+					>
+						{#if exportingResultado}
+							<span class="h-4 w-4 animate-spin rounded-full border-2 border-ink/20 border-t-ink"
+							></span>
+							Exportando…
+						{:else}
+							<svg
+								width="16"
+								height="16"
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="1.7"
+								aria-hidden="true"
+								><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline
+									points="7 10 12 15 17 10"
+								/><line x1="12" y1="15" x2="12" y2="3" /></svg
+							>
+							Exportar Resultado CSV
+						{/if}
+					</button>
+					<button
+						type="button"
+						onclick={exportPremiosCsv}
+						disabled={exportingPremios}
+						class="h-10 inline-flex items-center gap-2 rounded-[12px] border border-border bg-white px-5 text-[13px] font-medium text-ink hover:bg-paper-soft transition disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-vermillion"
+					>
+						{#if exportingPremios}
+							<span class="h-4 w-4 animate-spin rounded-full border-2 border-ink/20 border-t-ink"
+							></span>
+							Exportando…
+						{:else}
+							<svg
+								width="16"
+								height="16"
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="1.7"
+								aria-hidden="true"
+								><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline
+									points="7 10 12 15 17 10"
+								/><line x1="12" y1="15" x2="12" y2="3" /></svg
+							>
+							Exportar Premios CSV
+						{/if}
+					</button>
+				</div>
+				<p class="text-[11px] leading-4 text-stone/60">
+					Endpoints dedicados: <span class="font-mono">/ranking/export?format=csv</span> ·
+					<span class="font-mono">/resultado/export?format=csv</span>
+					· <span class="font-mono">/premios/export?format=csv</span> · BOM \uFEFF para Excel · 404 cross-tenant
+					sin revelar existencia
+				</p>
+			</div>
+		</div>
 
 		<!-- Ranking tabla -->
 		<div
@@ -1160,6 +2293,50 @@
 		</p>
 	{/if}
 </div>
+
+<Modal
+	open={showConfirmGanadorModal}
+	title="¿Confirmar ganador?"
+	message="Se confirmará al ganador sugerido (desempate puntaje→bonus→perfectas), se creará PremioEntrega principal en pendiente y se broadcasteará ganador_confirmado a todos los clientes conectados. Esta acción es idempotente."
+	confirmText={confirmingGanador ? 'Confirmando…' : 'Confirmar ganador'}
+	cancelText="Cancelar"
+	variant="primary"
+	onConfirm={confirmarGanador}
+	onCancel={() => (showConfirmGanadorModal = false)}
+/>
+
+<Modal
+	open={showSortearConfirm}
+	title="¿Sortear consuelo?"
+	message="Se sorteará 1 ganador entre elegibles (count Respuestas >= consuelo_min_respuestas, excluyendo ganador principal) usando RandomNumberGenerator con seed auditado. Se creará PremioEntrega consuelo en pendiente."
+	confirmText={sortingConsuelo ? 'Sorteando…' : 'Sortear'}
+	cancelText="Cancelar"
+	variant="primary"
+	onConfirm={() => sortearConsuelo(false)}
+	onCancel={() => (showSortearConfirm = false)}
+/>
+
+<Modal
+	open={showResortearConfirm}
+	title="¿Re-sortear? Esta acción queda registrada"
+	message="Se ejecutará nuevo sorteo con ?forzar=true, se sobrescribe consuelo_ganador_id con nuevo seed y se guarda audit trail del previo en PremioEntrega.notas. Esta acción queda registrada."
+	confirmText={sortingConsuelo ? 'Re-sorteando…' : 'Re-sortear con forzar'}
+	cancelText="Cancelar"
+	variant="primary"
+	onConfirm={() => sortearConsuelo(true)}
+	onCancel={() => (showResortearConfirm = false)}
+/>
+
+<Modal
+	open={showDescartarConfirm}
+	title="¿Descartar consuelo?"
+	message="Se marcará consuelo_descartado_at=now y permitirá archivar el evento sin sorteo. No se podrá sortear después de descartar."
+	confirmText={descartandoConsuelo ? 'Descartando…' : 'Descartar'}
+	cancelText="Cancelar"
+	variant="danger"
+	onConfirm={descartarConsuelo}
+	onCancel={() => (showDescartarConfirm = false)}
+/>
 
 <style>
 	@media (prefers-reduced-motion: reduce) {

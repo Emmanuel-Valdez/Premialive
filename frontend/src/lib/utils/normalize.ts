@@ -101,10 +101,7 @@ export type RawRecord = Record<string, unknown>;
  * Útil para soportar snake_case / camelCase / PascalCase sin duplicar loops.
  * Filtra: null, undefined y strings vacíos/blancos.
  */
-export function getField<T = unknown>(
-	raw: RawRecord,
-	...keys: string[]
-): T | undefined {
+export function getField<T = unknown>(raw: RawRecord, ...keys: string[]): T | undefined {
 	for (const k of keys) {
 		if (!(k in raw)) continue;
 		const v = raw[k] as T;
@@ -274,8 +271,7 @@ export function normalizeRankingEntry(raw: RawRecord): RankingEntry {
 	);
 
 	const nombreRaw =
-		getStrField(raw, 'nombre', 'Nombre') ||
-		getStrField(raw, 'participante', 'Participante');
+		getStrField(raw, 'nombre', 'Nombre') || getStrField(raw, 'participante', 'Participante');
 	const nombre = nombreRaw ? nombreRaw : null;
 
 	const puntajeTotal = getIntField(
@@ -286,14 +282,7 @@ export function normalizeRankingEntry(raw: RawRecord): RankingEntry {
 		'puntaje',
 		'Puntaje'
 	);
-	const bonusTotal = getIntField(
-		raw,
-		'bonusTotal',
-		'bonus_total',
-		'BonusTotal',
-		'bonus',
-		'Bonus'
-	);
+	const bonusTotal = getIntField(raw, 'bonusTotal', 'bonus_total', 'BonusTotal', 'bonus', 'Bonus');
 	const perfectas = getIntField(raw, 'perfectas', 'Perfectas');
 	const posicion = getIntField(raw, 'posicion', 'Posicion', 'pos', 'Pos');
 
@@ -515,7 +504,12 @@ export function normalizeGanador(raw: RawRecord): Ganador | null {
 	const perfectas = getIntField(raw, 'perfectas', 'Perfectas');
 	const posicion = getIntField(raw, 'posicion', 'Posicion') || 1;
 	const tiempoPromedio = getNumField(raw, 'tiempoPromedio', 'tiempo_promedio', 'TiempoPromedio');
-	const empateCompartido = getBoolField(raw, 'empateCompartido', 'empate_compartido', 'EmpateCompartido');
+	const empateCompartido = getBoolField(
+		raw,
+		'empateCompartido',
+		'empate_compartido',
+		'EmpateCompartido'
+	);
 
 	return {
 		participanteId,
@@ -566,7 +560,12 @@ export function normalizeEventoPregunta(raw: RawRecord): EventoPregunta {
 	const catRaw = getStrField(raw, 'snapshotCategoria', 'snapshot_categoria', 'SnapshotCategoria');
 	const snapshotCategoria = catRaw ? catRaw : null;
 
-	const difRaw = getStrField(raw, 'snapshotDificultad', 'snapshot_dificultad', 'SnapshotDificultad');
+	const difRaw = getStrField(
+		raw,
+		'snapshotDificultad',
+		'snapshot_dificultad',
+		'SnapshotDificultad'
+	);
 	const snapshotDificultad = difRaw ? difRaw : null;
 
 	return {
@@ -654,10 +653,7 @@ export function normalizeOrganizador(
  * Evita mapear manualmente en cada loader.
  * @example normalizeList(items, normalizeRankingEntry)
  */
-export function normalizeList<T, R>(
-	items: T[],
-	normalizer: (raw: RawRecord) => R
-): R[] {
+export function normalizeList<T, R>(items: T[], normalizer: (raw: RawRecord) => R): R[] {
 	return (items as unknown as RawRecord[]).map(normalizer);
 }
 
@@ -665,14 +661,12 @@ export function normalizeList<T, R>(
  * Extrae array de `data` soportando múltiples envoltorios (items/Items/data/Ranking/ranking).
  * Genérico para paginados variados del backend.
  */
-export function extractArray(
-	data: RawRecord | unknown[],
-	...keys: string[]
-): unknown[] {
+export function extractArray(data: RawRecord | unknown[], ...keys: string[]): unknown[] {
 	if (Array.isArray(data)) return data;
 	if (data && typeof data === 'object') {
 		const rec = data as RawRecord;
-		const candidateKeys = keys.length > 0 ? keys : ['items', 'Items', 'data', 'Data', 'ranking', 'Ranking'];
+		const candidateKeys =
+			keys.length > 0 ? keys : ['items', 'Items', 'data', 'Data', 'ranking', 'Ranking'];
 		for (const k of candidateKeys) {
 			const v = rec[k];
 			if (Array.isArray(v)) return v;

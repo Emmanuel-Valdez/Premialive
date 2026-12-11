@@ -72,6 +72,28 @@ export type ContestStatePayload = {
 	[key: string]: unknown;
 };
 
+export type GanadorConfirmadoPayload = {
+	evento_id?: number;
+	eventoId?: number;
+	ganador?: unknown;
+	participante_id?: number;
+	ganador_participante_id?: number;
+	ganador_confirmado?: boolean;
+	confirmado_at?: string;
+	[key: string]: unknown;
+};
+
+export type ConsueloSorteadoPayload = {
+	evento_id?: number;
+	eventoId?: number;
+	ganador?: unknown;
+	consuelo_ganador_id?: number;
+	consueloGanadorId?: number;
+	elegibles_count?: number;
+	sorteado_at?: string;
+	[key: string]: unknown;
+};
+
 type Handler<T> = (data: T) => void;
 
 export function createContestHub(getToken: () => string | null): any {
@@ -114,6 +136,12 @@ export function createContestHub(getToken: () => string | null): any {
 				return () => {};
 			},
 			onContestState() {
+				return () => {};
+			},
+			onGanadorConfirmado() {
+				return () => {};
+			},
+			onConsueloSorteado() {
 				return () => {};
 			},
 			onReconnected() {
@@ -234,6 +262,12 @@ export function createContestHub(getToken: () => string | null): any {
 		},
 		onContestState(cb: Handler<ContestStatePayload>): () => void {
 			return on('contest_state', cb);
+		},
+		onGanadorConfirmado(cb: Handler<GanadorConfirmadoPayload>): () => void {
+			return on('ganador_confirmado', cb);
+		},
+		onConsueloSorteado(cb: Handler<ConsueloSorteadoPayload>): () => void {
+			return on('consuelo_sorteado', cb);
 		},
 		onReconnected(cb: (connectionId?: string) => void): () => void {
 			const conn = ensureConnection();

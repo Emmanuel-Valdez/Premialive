@@ -171,11 +171,27 @@ namespace LiveContest.Infrastructure.Migrations
                     b.Property<string>("ConfigVisual")
                         .HasColumnType("text");
 
+                    b.Property<DateTime?>("ConsueloDescartadoAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("ConsueloGanadorId")
+                        .HasColumnType("integer");
+
                     b.Property<bool>("ConsueloHabilitado")
                         .HasColumnType("boolean");
 
                     b.Property<int>("ConsueloMinRespuestas")
                         .HasColumnType("integer");
+
+                    b.Property<string>("ConsueloSnapshotJson")
+                        .HasColumnType("jsonb");
+
+                    b.Property<DateTime?>("ConsueloSorteadoAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ConsueloSorteoSeed")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
 
                     b.Property<bool>("ContestPausado")
                         .ValueGeneratedOnAdd()
@@ -202,6 +218,16 @@ namespace LiveContest.Infrastructure.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<int?>("GaleriaId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("GanadorConfirmadoAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("GanadorConfirmadoPor")
+                        .HasMaxLength(450)
+                        .HasColumnType("character varying(450)");
+
+                    b.Property<int?>("GanadorParticipanteId")
                         .HasColumnType("integer");
 
                     b.Property<string>("Nombre")
@@ -253,7 +279,11 @@ namespace LiveContest.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("ConsueloGanadorId");
+
                     b.HasIndex("Estado");
+
+                    b.HasIndex("GanadorParticipanteId");
 
                     b.HasIndex("OrganizadorId", "Slug")
                         .IsUnique();
@@ -593,6 +623,63 @@ namespace LiveContest.Infrastructure.Migrations
                     b.ToTable("Preguntas");
                 });
 
+            modelBuilder.Entity("LiveContest.Core.Entities.PremioEntrega", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DescripcionPremio")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("Estado")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("EventoId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("FavoritoSnapshotJson")
+                        .HasColumnType("jsonb");
+
+                    b.Property<string>("Notas")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<int>("OrganizadorId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("ParticipanteId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Tipo")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EventoId");
+
+                    b.HasIndex("OrganizadorId");
+
+                    b.HasIndex("ParticipanteId");
+
+                    b.HasIndex("EventoId", "Tipo")
+                        .IsUnique()
+                        .HasDatabaseName("ux_premio_evento_tipo");
+
+                    b.ToTable("PremioEntregas");
+                });
+
             modelBuilder.Entity("LiveContest.Core.Entities.Respuesta", b =>
                 {
                     b.Property<int>("Id")
@@ -897,11 +984,25 @@ namespace LiveContest.Infrastructure.Migrations
 
             modelBuilder.Entity("LiveContest.Core.Entities.Evento", b =>
                 {
+                    b.HasOne("LiveContest.Core.Entities.Participante", "ConsueloGanador")
+                        .WithMany()
+                        .HasForeignKey("ConsueloGanadorId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("LiveContest.Core.Entities.Participante", "GanadorParticipante")
+                        .WithMany()
+                        .HasForeignKey("GanadorParticipanteId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("LiveContest.Core.Entities.Organizador", "Organizador")
                         .WithMany("Eventos")
                         .HasForeignKey("OrganizadorId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.Navigation("ConsueloGanador");
+
+                    b.Navigation("GanadorParticipante");
 
                     b.Navigation("Organizador");
                 });
@@ -999,6 +1100,25 @@ namespace LiveContest.Infrastructure.Migrations
                     b.Navigation("Organizador");
                 });
 
+            modelBuilder.Entity("LiveContest.Core.Entities.PremioEntrega", b =>
+                {
+                    b.HasOne("LiveContest.Core.Entities.Evento", "Evento")
+                        .WithMany("PremioEntregas")
+                        .HasForeignKey("EventoId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("LiveContest.Core.Entities.Participante", "Participante")
+                        .WithMany()
+                        .HasForeignKey("ParticipanteId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Evento");
+
+                    b.Navigation("Participante");
+                });
+
             modelBuilder.Entity("LiveContest.Core.Entities.Respuesta", b =>
                 {
                     b.HasOne("LiveContest.Core.Entities.Participante", "Participante")
@@ -1081,6 +1201,8 @@ namespace LiveContest.Infrastructure.Migrations
                     b.Navigation("Participantes");
 
                     b.Navigation("Preguntas");
+
+                    b.Navigation("PremioEntregas");
                 });
 
             modelBuilder.Entity("LiveContest.Core.Entities.Organizador", b =>

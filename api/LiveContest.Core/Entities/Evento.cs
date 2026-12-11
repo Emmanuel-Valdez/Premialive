@@ -28,11 +28,22 @@ public class Evento
     public bool ContestPausado { get; set; }
     public int TiempoPorPreguntaSec { get; set; } = 35;
     public int TiempoTransicionSec { get; set; } = 4;
+    public int? GanadorParticipanteId { get; set; }
+    public DateTime? GanadorConfirmadoAt { get; set; }
+    public string? GanadorConfirmadoPor { get; set; }
+    public int? ConsueloGanadorId { get; set; }
+    public DateTime? ConsueloSorteadoAt { get; set; }
+    public string? ConsueloSorteoSeed { get; set; }
+    public string? ConsueloSnapshotJson { get; set; }
+    public DateTime? ConsueloDescartadoAt { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
 
     public Organizador Organizador { get; set; } = null!;
+    public Participante? GanadorParticipante { get; set; }
+    public Participante? ConsueloGanador { get; set; }
     public ICollection<Participante> Participantes { get; set; } = new List<Participante>();
     public ICollection<Pregunta> Preguntas { get; set; } = new List<Pregunta>();
     public ICollection<EventoPregunta> EventoPreguntas { get; set; } = new List<EventoPregunta>();
+    public ICollection<PremioEntrega> PremioEntregas { get; set; } = new List<PremioEntrega>();
 }

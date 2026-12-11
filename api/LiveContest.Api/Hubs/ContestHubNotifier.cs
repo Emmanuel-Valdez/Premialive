@@ -14,13 +14,6 @@ public class ContestHubNotifier : IContestNotifier
         _logger = logger;
     }
 
-    // For testing without SignalR registration fallback via IServiceProvider
-    public ContestHubNotifier(ILogger<ContestHubNotifier> logger, IServiceProvider serviceProvider)
-    {
-        _logger = logger;
-        _hubContext = serviceProvider.GetService(typeof(IHubContext<ContestHub>)) as IHubContext<ContestHub>;
-    }
-
     private static string GroupName(int eventoId) => $"evento_{eventoId}";
 
     public async Task BroadcastToGroupAsync(int eventoId, string method, object payload, CancellationToken ct = default)
@@ -63,6 +56,12 @@ public class ContestHubNotifier : IContestNotifier
 
     public Task BroadcastRankingUpdated(int eventoId, object payload, CancellationToken ct = default)
         => BroadcastToGroupAsync(eventoId, "ranking_updated", payload, ct);
+
+    public Task BroadcastGanadorConfirmado(int eventoId, object payload, CancellationToken ct = default)
+        => BroadcastToGroupAsync(eventoId, "ganador_confirmado", payload, ct);
+
+    public Task BroadcastConsueloSorteado(int eventoId, object payload, CancellationToken ct = default)
+        => BroadcastToGroupAsync(eventoId, "consuelo_sorteado", payload, ct);
 }
 
 // No-op fallback when SignalR not available (e.g. tests)
@@ -77,4 +76,6 @@ public class NoOpContestNotifier : IContestNotifier
     public Task BroadcastContestPaused(int eventoId, object payload, CancellationToken ct = default) => Task.CompletedTask;
     public Task BroadcastContestResumed(int eventoId, object payload, CancellationToken ct = default) => Task.CompletedTask;
     public Task BroadcastRankingUpdated(int eventoId, object payload, CancellationToken ct = default) => Task.CompletedTask;
+    public Task BroadcastGanadorConfirmado(int eventoId, object payload, CancellationToken ct = default) => Task.CompletedTask;
+    public Task BroadcastConsueloSorteado(int eventoId, object payload, CancellationToken ct = default) => Task.CompletedTask;
 }

@@ -150,6 +150,14 @@ public class EventosController : ControllerBase
                 ? NotFound(new ApiError("no_encontrado", "Evento no encontrado"))
                 : Ok(evento);
         }
+        catch (PremiosNoConfirmadosException ex)
+        {
+            return Conflict(new ApiError("premios_no_confirmados", ex.Message, new { evento_id = ex.EventoId }));
+        }
+        catch (ConsueloPendienteException ex)
+        {
+            return Conflict(new ApiError("consuelo_pendiente", ex.Message, new { evento_id = ex.EventoId }));
+        }
         catch (TransicionInvalidaException ex)
         {
             return BadRequest(new ApiError("transicion_invalida", ex.Message));

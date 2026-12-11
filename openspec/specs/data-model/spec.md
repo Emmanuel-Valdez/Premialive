@@ -24,23 +24,15 @@ El sistema DEBE persistir las cuentas de organizadores y administradores usando 
 
 ### Requirement: Entidades core del dominio
 
-El sistema DEBE definir las siguientes entidades con sus atributos y relaciones segun `context/domain-model.md`:
-
-- **Organizador**: id, user_id (unico, vinculo a la cuenta de Identity), activo (default true), nombre, slug, contacto, datos fiscales, config visual
-- **Evento**: id, organizador_id, nombre, slug, estado, config visual, fecha/hora, duracion, cantidad de preguntas, reglas, premio, premio_consuelo, consuelo_habilitado, consuelo_min_respuestas, galería_id, banco_preguntas
-- **Participante**: id, evento_id, organizador_id, nombre, email, telefono, acepto B&C, consentimiento comercial, codigo_acceso, created_at
-- **Pregunta**: id, evento_id, enunciado, opciones[], correcta_idx, categoria, dificultad, estado, explicacion
-- **Elemento**: id, organizador_id, nombre, descripcion, imagenes[], precio, moneda, enlace_ext, categoria, posicion, estado
-- **Favorito**: id, participante_id, elemento_id, posicion (1-3), evento_id, elemento_snapshot
-- **Respuesta**: id, participante_id, pregunta_id, opcion_elegida, correcta, puntos_obtenidos, timestamp_respuesta, tiempo_restante
+El sistema SHALL definir 8 entidades con atributos y relaciones según `context/domain-model.md`: Organizador, Evento (con campos winner-and-prizes ganador/consuelo), Participante, Pregunta, Elemento, Favorito, Respuesta y PremioEntrega — ver escenarios para detalle completo y relaciones.
 
 #### Scenario: Entidades definidas en el modelo
 - **WHEN** se inspeccionan las entidades del dominio en el backend
-- **THEN** existen las 7 entidades core con todos los atributos especificados
+- **THEN** existen las 8 entidades (7 core + PremioEntrega) con todos los atributos especificados
 
 #### Scenario: Relaciones entre entidades
 - **WHEN** se inspeccionan las relaciones
-- **THEN** las relaciones siguen el modelo: Organizador 1:N Evento, Evento 1:N Participante, Participante 1:N Respuesta, Participante 1:3 Favorito, etc.
+- **THEN** las relaciones siguen el modelo: Organizador 1:N Evento, Evento 1:N Participante, Evento 1:N PremioEntrega, Participante 1:N Respuesta, Participante 1:3 Favorito, PremioEntrega N:1 Participante y N:1 Evento, etc.
 
 #### Scenario: Organizador vinculado a su cuenta
 - **WHEN** se inspecciona un organizador registrado
@@ -142,3 +134,36 @@ El sistema DEBE (MUST) SHALL persistir en `Evento` los campos de sesión `Countd
 
 - **WHEN** se aplica migración `AddContestRealtime` sobre BD con eventos y respuestas previas
 - **THEN** los nuevos campos quedan `NULL/0` para filas existentes y no se pierde data
+
+### Requirement: Entidad PremioEntrega con máquina de estados
+
+El sistema SHALL persistir `PremioEntrega` con `id, evento_id (FK), participante_id (FK), organizador_id (derivado de Evento), tipo (principal|consuelo), estado (pendiente→contactado→reservado→en_preparacion→entregado), descripcion_premio, favorito_snapshot_json (nullable), notas, created_at, updated_at`, índice `evento_id`, índice `participante_id`, índice `organizador_id`, y `HasQueryFilter` por `organizador_id == CurrentOrganizadorId` vía `Evento`.
+
+#### Scenario: Premio principal creado al confirmar ganador
+
+- **WHEN** se confirma ganador A de evento 10
+- **THEN** se inserta `PremioEntrega { evento_id:10, participante_id:A, tipo:"principal", estado:"pendiente", descripcion:"1ra preferencia snapshot" }` y `SELECT * FROM premio_entregas WHERE organizador_id != CurrentOrganizadorId` retorna vacío
+
+#### Scenario: Aislamiento multi-tenant
+
+- **WHEN** organizador A lista premios de su evento y organizador B intenta acceder
+- **THEN** B recibe 0 filas por `HasQueryFilter`, API retorna `404`
+
+#### Scenario: Índice evita duplicado por evento/tipo
+
+- **WHEN** se intenta crear segundo `PremioEntrega` tipo `principal` para mismo `evento_id`
+- **THEN** la constraint `ux_premio_evento_tipo` rechaza o el servicio retorna `409 ya_existe`
+
+### Requirement: Migración AddWinnerAndPrizes nullable y reversible
+
+El sistema SHALL proveer migración EF `AddWinnerAndPrizes` que añade a `Eventos` columnas `ganador_participante_id (nullable FK Participantes), ganador_confirmado_at (nullable), ganador_confirmado_por (nullable), consuelo_ganador_id (nullable FK Participantes), consuelo_sorteado_at (nullable), consuelo_sorteo_seed (nullable), consuelo_snapshot_json (jsonb nullable), consuelo_descartado_at (nullable)` y crea tabla `premio_entregas`, sin perder datos existentes y reversible con `Down`.
+
+#### Scenario: Migración sobre BD con datos existentes
+
+- **WHEN** se aplica `dotnet ef database update` sobre BD con eventos `finalizado` previos
+- **THEN** todas las nuevas columnas quedan `NULL`, tabla `premio_entregas` vacía y no se pierde `Eventos` ni `Respuestas`
+
+#### Scenario: Rollback
+
+- **WHEN** se ejecuta `dotnet ef database update` a migración anterior
+- **THEN** se dropea `premio_entregas` y columnas sin error

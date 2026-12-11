@@ -1,22 +1,30 @@
+<script lang="ts">
+	import { goto } from '$app/navigation';
+	import { browser } from '$app/environment';
+	import { auth } from '../lib/stores/auth.svelte';
+
+	$effect(() => {
+		if (!browser) return;
+		// Esperar a que auth lea localStorage
+		const check = () => {
+			if (auth.isAuthenticated) {
+				goto('/admin/eventos').catch(() => (window.location.href = '/admin/eventos'));
+			} else {
+				goto('/login').catch(() => (window.location.href = '/login'));
+			}
+		};
+		queueMicrotask(check);
+	});
+</script>
+
 <svelte:head>
-	<title>LiveContest</title>
+	<title>LiveContest — PremiaLive</title>
 </svelte:head>
 
-<main>
-	<h1>LiveContest</h1>
-	<p>Plataforma multi-organizador para concursos interactivos en tiempo real.</p>
-	<p>
-		Documentacion del producto: <code>README.md</code> y <code>/context</code> en el repositorio.
-		<a href="https://svelte.dev/docs/kit">Documentacion de SvelteKit</a>.
-	</p>
-</main>
-
-<style>
-	main {
-		max-width: 40rem;
-		margin: 4rem auto;
-		padding: 0 1rem;
-		font-family: system-ui, sans-serif;
-		line-height: 1.6;
-	}
-</style>
+<div class="min-h-screen flex items-center justify-center bg-paper">
+	<div class="text-center space-y-3">
+		<div class="inline-flex h-10 w-10 items-center justify-center rounded-[12px] bg-ink text-paper font-serif text-[20px] font-bold">◈</div>
+		<p class="text-[13px] text-stone animate-pulse">Redirigiendo…</p>
+		<p class="text-[11px] text-stone/60">Si no te redirige, <a href="/login" class="text-vermillion underline">ingresá acá</a> o <a href="/admin/eventos" class="text-vermillion underline">al panel</a>.</p>
+	</div>
+</div>

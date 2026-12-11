@@ -110,7 +110,7 @@ namespace LiveContest.Infrastructure.Migrations
             // Data migration: copiar relaciones 1:N existentes a N:M EventoPregunta con snapshot
             migrationBuilder.Sql(@"
                 INSERT INTO ""EventoPreguntas"" (""EventoId"", ""PreguntaId"", ""Orden"", ""SnapshotEnunciado"", ""SnapshotOpciones"", ""SnapshotCorrectaIdx"", ""SnapshotCategoria"", ""SnapshotDificultad"", ""CreatedAt"")
-                SELECT ""EventoId"", ""Id"", 0, ""Enunciado"", to_jsonb(""Opciones"")::text, ""CorrectaIdx"", ""Categoria"", ""Dificultad"", NOW()
+                SELECT ""EventoId"", ""Id"", 0, ""Enunciado"", to_jsonb(""Opciones""), ""CorrectaIdx"", ""Categoria"", ""Dificultad"", NOW()
                 FROM ""Preguntas"" WHERE ""EventoId"" IS NOT NULL;
             ");
 

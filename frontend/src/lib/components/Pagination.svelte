@@ -8,14 +8,7 @@
 		showNumbers?: boolean;
 	};
 
-	let {
-		page,
-		totalPages,
-		total,
-		pageSize,
-		onPageChange,
-		showNumbers = true
-	}: Props = $props();
+	let { page, totalPages, total, pageSize, onPageChange, showNumbers = true }: Props = $props();
 
 	let safeTotalPages = $derived(Math.max(1, totalPages));
 	let isFirst = $derived(page <= 1);
@@ -87,7 +80,8 @@
 						<button
 							type="button"
 							onclick={() => onPageChange(n)}
-							class="h-9 min-w-9 rounded-[10px] border text-[13px] font-medium transition {n === page
+							class="h-9 min-w-9 rounded-[10px] border text-[13px] font-medium transition {n ===
+							page
 								? 'bg-ink text-paper border-ink shadow'
 								: 'bg-white border-border text-ink hover:bg-paper-soft'}"
 							aria-current={n === page ? 'page' : undefined}

@@ -107,7 +107,15 @@ public record EventoResponse(
     DateTime? PreguntaActualExpiraEn = null,
     bool ContestPausado = false,
     int TiempoPorPreguntaSec = 35,
-    int TiempoTransicionSec = 4)
+    int TiempoTransicionSec = 4,
+    int? GanadorParticipanteId = null,
+    DateTime? GanadorConfirmadoAt = null,
+    string? GanadorConfirmadoPor = null,
+    int? ConsueloGanadorId = null,
+    DateTime? ConsueloSorteadoAt = null,
+    string? ConsueloSorteoSeed = null,
+    string? ConsueloSnapshotJson = null,
+    DateTime? ConsueloDescartadoAt = null)
 {
     [JsonPropertyName("preguntas_congeladas")]
     public bool PreguntasCongeladasSnake => PreguntasCongeladas;
@@ -138,6 +146,39 @@ public record EventoResponse(
 
     [JsonPropertyName("tiempo_transicion_sec")]
     public int TiempoTransicionSecSnake => TiempoTransicionSec;
+
+    [JsonPropertyName("ganador_participante_id")]
+    public int? GanadorParticipanteIdSnake => GanadorParticipanteId;
+
+    [JsonPropertyName("ganador_confirmado_at")]
+    public DateTime? GanadorConfirmadoAtSnake => GanadorConfirmadoAt;
+
+    [JsonPropertyName("ganador_confirmado_por")]
+    public string? GanadorConfirmadoPorSnake => GanadorConfirmadoPor;
+
+    [JsonPropertyName("ganador_confirmado")]
+    public bool GanadorConfirmadoSnake => GanadorParticipanteId.HasValue;
+
+    [JsonPropertyName("consuelo_ganador_id")]
+    public int? ConsueloGanadorIdSnake => ConsueloGanadorId;
+
+    [JsonPropertyName("consuelo_sorteado_at")]
+    public DateTime? ConsueloSorteadoAtSnake => ConsueloSorteadoAt;
+
+    [JsonPropertyName("consuelo_sorteo_seed")]
+    public string? ConsueloSorteoSeedSnake => ConsueloSorteoSeed;
+
+    [JsonPropertyName("consuelo_snapshot_json")]
+    public string? ConsueloSnapshotJsonSnake => ConsueloSnapshotJson;
+
+    [JsonPropertyName("consuelo_descartado_at")]
+    public DateTime? ConsueloDescartadoAtSnake => ConsueloDescartadoAt;
+
+    [JsonPropertyName("consuelo_sorteado")]
+    public bool ConsueloSorteadoSnake => ConsueloGanadorId.HasValue && ConsueloSorteadoAt.HasValue;
+
+    [JsonPropertyName("consuelo_descartado")]
+    public bool ConsueloDescartadoSnake => ConsueloDescartadoAt.HasValue;
 }
 
 public record EventoListResponse(

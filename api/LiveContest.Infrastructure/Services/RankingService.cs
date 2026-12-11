@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using LiveContest.Core.DTOs.Ranking;
+using LiveContest.Core.Entities;
 using LiveContest.Core.Interfaces;
 using LiveContest.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
@@ -20,6 +21,22 @@ public class RankingService : IRankingService
 
     public void Acumular(int eventoId, int participanteId, int puntosObtenidos)
     {
+        // Congelar ranking tras finalizado/archivado: no acumular si evento está finalizado
+        try
+        {
+            var estado = _db.Eventos.IgnoreQueryFilters()
+                .AsNoTracking()
+                .Where(e => e.Id == eventoId)
+                .Select(e => (EstadoEvento?)e.Estado)
+                .FirstOrDefault();
+            if (estado == EstadoEvento.Finalizado || estado == EstadoEvento.Archivado)
+                return;
+        }
+        catch
+        {
+            // Si falla la consulta (ej. InMemory sin datos), continuar sin congelar
+        }
+
         var porEvento = Store.GetOrAdd(eventoId, _ => new ConcurrentDictionary<int, Acumulado>());
         porEvento.AddOrUpdate(
             participanteId,

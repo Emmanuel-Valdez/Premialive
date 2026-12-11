@@ -3,6 +3,7 @@ using LiveContest.Core.Entities;
 using LiveContest.Core.Exceptions;
 using LiveContest.Core.Interfaces;
 using LiveContest.Infrastructure.Data;
+using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using EventoEntity = LiveContest.Core.Entities.Evento;
 
@@ -12,11 +13,24 @@ public class EventoService : IEventoService
 {
     private readonly ApplicationDbContext _db;
     private readonly ICurrentOrganizadorAccessor _currentOrganizador;
+    private readonly IHttpContextAccessor _httpContextAccessor;
 
-    public EventoService(ApplicationDbContext db, ICurrentOrganizadorAccessor currentOrganizador)
+    public EventoService(ApplicationDbContext db, ICurrentOrganizadorAccessor currentOrganizador, IHttpContextAccessor httpContextAccessor)
     {
         _db = db;
         _currentOrganizador = currentOrganizador;
+        _httpContextAccessor = httpContextAccessor;
+    }
+
+    private bool EsPlatformAdmin()
+    {
+        var user = _httpContextAccessor.HttpContext?.User;
+        if (user is null) return false;
+        if (user.IsInRole("PlatformAdmin")) return true;
+        var role = user.FindFirst("role")?.Value
+                   ?? user.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value
+                   ?? user.FindFirst("http://schemas.microsoft.com/ws/2008/06/identity/claims/role")?.Value;
+        return string.Equals(role, "PlatformAdmin", StringComparison.OrdinalIgnoreCase);
     }
 
     public async Task<EventoResponse> CrearAsync(CrearEventoRequest request, CancellationToken ct = default)
@@ -179,16 +193,49 @@ public class EventoService : IEventoService
     public async Task<EventoResponse?> CambiarEstadoAsync(
         int id, CambiarEstadoRequest request, CancellationToken ct = default)
     {
-        var evento = await _db.Eventos.FirstOrDefaultAsync(e => e.Id == id, ct);
+        EventoEntity? evento;
+        bool hasCtx = _httpContextAccessor.HttpContext != null;
+        if (!hasCtx || EsPlatformAdmin())
+        {
+            evento = await _db.Eventos.IgnoreQueryFilters().FirstOrDefaultAsync(e => e.Id == id, ct);
+        }
+        else
+        {
+            evento = await _db.Eventos.FirstOrDefaultAsync(e => e.Id == id, ct);
+        }
+
         if (evento is null)
         {
             return null;
         }
 
         var nuevoEstado = request.Estado!.Value;
-        if (!EsTransicionValida(evento, nuevoEstado))
+
+        // Reglas especiales para archivado: exigir premios
+        if (nuevoEstado == EstadoEvento.Archivado)
         {
-            throw new TransicionInvalidaException(evento.Estado, nuevoEstado);
+            if (evento.Estado != EstadoEvento.Finalizado)
+                throw new TransicionInvalidaException(evento.Estado, nuevoEstado);
+
+            if (!evento.GanadorParticipanteId.HasValue)
+                throw new PremiosNoConfirmadosException(evento.Id);
+
+            if (evento.ConsueloHabilitado)
+            {
+                bool sorteado = evento.ConsueloGanadorId.HasValue && evento.ConsueloSorteadoAt.HasValue;
+                bool descartado = evento.ConsueloDescartadoAt.HasValue;
+                if (!sorteado && !descartado)
+                    throw new ConsueloPendienteException(evento.Id);
+            }
+
+            // Si pasa validación, transición válida
+        }
+        else
+        {
+            if (!EsTransicionValida(evento, nuevoEstado))
+            {
+                throw new TransicionInvalidaException(evento.Estado, nuevoEstado);
+            }
         }
 
         evento.Estado = nuevoEstado;
@@ -252,5 +299,13 @@ public class EventoService : IEventoService
         e.PreguntaActualExpiraEn,
         e.ContestPausado,
         e.TiempoPorPreguntaSec,
-        e.TiempoTransicionSec);
+        e.TiempoTransicionSec,
+        e.GanadorParticipanteId,
+        e.GanadorConfirmadoAt,
+        e.GanadorConfirmadoPor,
+        e.ConsueloGanadorId,
+        e.ConsueloSorteadoAt,
+        e.ConsueloSorteoSeed,
+        e.ConsueloSnapshotJson,
+        e.ConsueloDescartadoAt);
 }

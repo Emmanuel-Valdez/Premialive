@@ -233,7 +233,21 @@ public class ContestController : ControllerBase
             conectados,
             respondieron,
             tiempo_por_pregunta_sec = eventoFresh.TiempoPorPreguntaSec,
-            tiempo_transicion_sec = eventoFresh.TiempoTransicionSec
+            tiempo_transicion_sec = eventoFresh.TiempoTransicionSec,
+            ganador_confirmado = eventoFresh.GanadorParticipanteId.HasValue,
+            ganador_participante_id = eventoFresh.GanadorParticipanteId,
+            ganador_confirmado_at = eventoFresh.GanadorConfirmadoAt,
+            ganador_confirmado_por = eventoFresh.GanadorConfirmadoPor,
+            consuelo_habilitado = eventoFresh.ConsueloHabilitado,
+            premio_consuelo = eventoFresh.PremioConsuelo,
+            consuelo_min_respuestas = eventoFresh.ConsueloMinRespuestas,
+            consuelo_ganador_id = eventoFresh.ConsueloGanadorId,
+            consuelo_sorteado_at = eventoFresh.ConsueloSorteadoAt,
+            consuelo_sorteo_seed = eventoFresh.ConsueloSorteoSeed,
+            consuelo_snapshot_json = eventoFresh.ConsueloSnapshotJson,
+            consuelo_descartado_at = eventoFresh.ConsueloDescartadoAt,
+            consuelo_sorteado = eventoFresh.ConsueloGanadorId.HasValue && eventoFresh.ConsueloSorteadoAt.HasValue,
+            consuelo_descartado = eventoFresh.ConsueloDescartadoAt.HasValue
         };
         return Ok(result);
     }
@@ -349,9 +363,40 @@ public class ContestController : ControllerBase
 
         var ranking = await _rankingService.GetRankingAsync(id, ct);
         if (ranking.Count == 0)
-            return Ok(new { evento_id = id, ganador = (object?)null, ranking, favoritos = Array.Empty<object>() });
+        {
+            var emptyGanadorConfirmado = evento.GanadorParticipanteId.HasValue;
+            return Ok(new
+            {
+                evento_id = id,
+                ganador = (object?)null,
+                ganador_principal = (object?)null,
+                ranking,
+                favoritos = Array.Empty<object>(),
+                ganador_confirmado = emptyGanadorConfirmado,
+                ganador_participante_id = evento.GanadorParticipanteId,
+                ganador_confirmado_at = evento.GanadorConfirmadoAt,
+                ganador_confirmado_por = evento.GanadorConfirmadoPor,
+                empate_compartido = false,
+                consuelo_habilitado = evento.ConsueloHabilitado,
+                premio_consuelo = evento.PremioConsuelo,
+                consuelo_min_respuestas = evento.ConsueloMinRespuestas,
+                consuelo_ganador_id = evento.ConsueloGanadorId,
+                consuelo_sorteado_at = evento.ConsueloSorteadoAt,
+                consuelo_sorteo_seed = evento.ConsueloSorteoSeed,
+                consuelo_snapshot_json = evento.ConsueloSnapshotJson,
+                consuelo_descartado_at = evento.ConsueloDescartadoAt,
+                consuelo_sorteado = evento.ConsueloGanadorId.HasValue && evento.ConsueloSorteadoAt.HasValue,
+                consuelo_descartado = evento.ConsueloDescartadoAt.HasValue
+            });
+        }
 
-        var ganador = ranking[0];
+        // Determinar ganador sugerido vs confirmado
+        var ganadorSugerido = ranking[0];
+        var ganadorIdEfectivo = evento.GanadorParticipanteId ?? ganadorSugerido.ParticipanteId;
+        var ganador = ranking.FirstOrDefault(r => r.ParticipanteId == ganadorIdEfectivo) ?? ganadorSugerido;
+        var empateCount = ranking.Count(r => r.Posicion == ganador.Posicion);
+        var empateCompartido = empateCount > 1;
+
         var favoritos = await _db.Favoritos.IgnoreQueryFilters()
             .AsNoTracking()
             .Where(f => f.EventoId == id && f.ParticipanteId == ganador.ParticipanteId)
@@ -384,12 +429,39 @@ public class ContestController : ControllerBase
             };
         }).ToList();
 
+        var ganadorPayload = new
+        {
+            participante_id = ganador.ParticipanteId,
+            nombre = ganador.Nombre,
+            puntaje_total = ganador.PuntajeTotal,
+            bonus_total = ganador.BonusTotal,
+            perfectas = ganador.Perfectas,
+            posicion = ganador.Posicion,
+            favoritos = favoritosPayload
+        };
+
         return Ok(new
         {
             evento_id = id,
-            ganador = new { participante_id = ganador.ParticipanteId, nombre = ganador.Nombre, puntaje_total = ganador.PuntajeTotal, bonus_total = ganador.BonusTotal, perfectas = ganador.Perfectas, posicion = ganador.Posicion },
+            ganador = ganadorPayload,
+            ganador_principal = ganadorPayload,
             ranking = ranking.Take(100),
-            favoritos = favoritosPayload
+            favoritos = favoritosPayload,
+            ganador_confirmado = evento.GanadorParticipanteId.HasValue,
+            ganador_participante_id = evento.GanadorParticipanteId,
+            ganador_confirmado_at = evento.GanadorConfirmadoAt,
+            ganador_confirmado_por = evento.GanadorConfirmadoPor,
+            empate_compartido = empateCompartido,
+            consuelo_habilitado = evento.ConsueloHabilitado,
+            premio_consuelo = evento.PremioConsuelo,
+            consuelo_min_respuestas = evento.ConsueloMinRespuestas,
+            consuelo_ganador_id = evento.ConsueloGanadorId,
+            consuelo_sorteado_at = evento.ConsueloSorteadoAt,
+            consuelo_sorteo_seed = evento.ConsueloSorteoSeed,
+            consuelo_snapshot_json = evento.ConsueloSnapshotJson,
+            consuelo_descartado_at = evento.ConsueloDescartadoAt,
+            consuelo_sorteado = evento.ConsueloGanadorId.HasValue && evento.ConsueloSorteadoAt.HasValue,
+            consuelo_descartado = evento.ConsueloDescartadoAt.HasValue
         });
     }
 }

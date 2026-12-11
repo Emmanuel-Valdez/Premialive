@@ -19,6 +19,21 @@ let top5 = $state<unknown[]>([]);
 let pausado = $state<boolean>(false);
 let totalPreguntas = $state<number | null>(null);
 
+let ganadorConfirmado = $state<boolean>(false);
+let ganadorParticipanteId = $state<number | null>(null);
+let ganadorConfirmadoAt = $state<string | null>(null);
+let ganadorConfirmadoPor = $state<string | null>(null);
+
+let consueloHabilitado = $state<boolean>(false);
+let consueloPremio = $state<string | null>(null);
+let consueloGanadorId = $state<number | null>(null);
+let consueloSorteadoAt = $state<string | null>(null);
+let consueloSorteoSeed = $state<string | null>(null);
+let consueloDescartadoAt = $state<string | null>(null);
+let elegiblesCount = $state<number | null>(null);
+let consueloSorteado = $state<boolean>(false);
+let consueloDescartado = $state<boolean>(false);
+
 let _tick = $state(0);
 let _frozenTiempo = $state<number | null>(null);
 let _interval: ReturnType<typeof setInterval> | null = null;
@@ -211,6 +226,84 @@ function handleContestCancelled(_payload: Record<string, unknown>) {
 	countdownInicia = null;
 }
 
+function handleGanadorConfirmado(payload: Record<string, unknown>) {
+	ganadorConfirmado = true;
+	const rawId =
+		(payload['ganador_participante_id'] as number) ??
+		(payload['ganadorParticipanteId'] as number) ??
+		(payload['GanadorParticipanteId'] as number) ??
+		(payload['participante_id'] as number) ??
+		null;
+	if (typeof rawId === 'number') ganadorParticipanteId = rawId;
+	else {
+		const g = payload['ganador'] as Record<string, unknown> | undefined;
+		if (g) {
+			const gid =
+				(g['participante_id'] as number) ??
+				(g['participanteId'] as number) ??
+				(g['ParticipanteId'] as number) ??
+				null;
+			if (typeof gid === 'number') ganadorParticipanteId = gid;
+		}
+	}
+	const atRaw =
+		(payload['ganador_confirmado_at'] as string) ??
+		(payload['confirmado_at'] as string) ??
+		(payload['sorteado_at'] as string) ??
+		null;
+	if (typeof atRaw === 'string') ganadorConfirmadoAt = atRaw;
+	const porRaw =
+		(payload['ganador_confirmado_por'] as string) ??
+		(payload['ganadorConfirmadoPor'] as string) ??
+		null;
+	if (typeof porRaw === 'string') ganadorConfirmadoPor = porRaw;
+	// also propagate via handleContestState merge for consistency
+	try {
+		handleContestState(payload);
+	} catch {
+		// ignore
+	}
+}
+
+function handleConsueloSorteado(payload: Record<string, unknown>) {
+	consueloSorteado = true;
+	consueloDescartado = false;
+	consueloDescartadoAt = null;
+	const rawId =
+		(payload['consuelo_ganador_id'] as number) ??
+		(payload['consueloGanadorId'] as number) ??
+		(payload['ConsueloGanadorId'] as number) ??
+		(payload['participante_id'] as number) ??
+		null;
+	if (typeof rawId === 'number') consueloGanadorId = rawId;
+	else {
+		const g = payload['ganador'] as Record<string, unknown> | undefined;
+		if (g) {
+			const gid = (g['participante_id'] as number) ?? (g['participanteId'] as number) ?? null;
+			if (typeof gid === 'number') consueloGanadorId = gid;
+		}
+	}
+	const atRaw =
+		(payload['consuelo_sorteado_at'] as string) ??
+		(payload['sorteado_at'] as string) ??
+		(payload['SorteadoAt'] as string) ??
+		null;
+	if (typeof atRaw === 'string') consueloSorteadoAt = atRaw;
+	const seedRaw =
+		(payload['consuelo_sorteo_seed'] as string) ??
+		(payload['consueloSorteoSeed'] as string) ??
+		null;
+	if (typeof seedRaw === 'string') consueloSorteoSeed = seedRaw;
+	const elegiblesRaw =
+		(payload['elegibles_count'] as number) ?? (payload['elegiblesCount'] as number) ?? null;
+	if (typeof elegiblesRaw === 'number') elegiblesCount = elegiblesRaw;
+	try {
+		handleContestState(payload);
+	} catch {
+		// ignore
+	}
+}
+
 function handleContestState(payload: Record<string, unknown>) {
 	const estadoRaw = (payload['estado'] as string) ?? (payload['Estado'] as string) ?? null;
 	if (estadoRaw) estado = estadoRaw;
@@ -307,6 +400,131 @@ function handleContestState(payload: Record<string, unknown>) {
 		const newExpira = Date.now() + tiempoRestanteRaw * 1000;
 		preguntaActual = { ...preguntaActual, expira: newExpira };
 	}
+
+	// --- winner & consuelo flags propagated via contest_state / Rejoin (Stage 7) ---
+	const ganadorConfirmadoRaw =
+		(payload['ganador_confirmado'] as boolean) ??
+		(payload['ganadorConfirmado'] as boolean) ??
+		(payload['GanadorConfirmado'] as boolean);
+	if (typeof ganadorConfirmadoRaw === 'boolean') ganadorConfirmado = ganadorConfirmadoRaw;
+	else if (payload['ganador_participante_id'] != null || payload['ganadorParticipanteId'] != null) {
+		const v =
+			payload['ganador_participante_id'] ??
+			payload['ganadorParticipanteId'] ??
+			payload['GanadorParticipanteId'];
+		ganadorConfirmado = v != null;
+	}
+
+	const ganadorPidRaw =
+		(payload['ganador_participante_id'] as number) ??
+		(payload['ganadorParticipanteId'] as number) ??
+		(payload['GanadorParticipanteId'] as number) ??
+		null;
+	if (typeof ganadorPidRaw === 'number') ganadorParticipanteId = ganadorPidRaw;
+	else if (payload['ganador_participante_id'] == null && payload['ganadorParticipanteId'] == null) {
+		// keep previous if not provided
+	}
+
+	const ganadorAtRaw =
+		(payload['ganador_confirmado_at'] as string) ??
+		(payload['ganadorConfirmadoAt'] as string) ??
+		(payload['GanadorConfirmadoAt'] as string) ??
+		null;
+	if (typeof ganadorAtRaw === 'string') ganadorConfirmadoAt = ganadorAtRaw;
+
+	const ganadorPorRaw =
+		(payload['ganador_confirmado_por'] as string) ??
+		(payload['ganadorConfirmadoPor'] as string) ??
+		(payload['GanadorConfirmadoPor'] as string) ??
+		null;
+	if (typeof ganadorPorRaw === 'string') ganadorConfirmadoPor = ganadorPorRaw;
+
+	const consueloHabilitadoRaw =
+		(payload['consuelo_habilitado'] as boolean) ??
+		(payload['consueloHabilitado'] as boolean) ??
+		(payload['ConsueloHabilitado'] as boolean);
+	if (typeof consueloHabilitadoRaw === 'boolean') consueloHabilitado = consueloHabilitadoRaw;
+
+	const consueloPremioRaw =
+		(payload['premio_consuelo'] as string) ??
+		(payload['premioConsuelo'] as string) ??
+		(payload['PremioConsuelo'] as string) ??
+		null;
+	if (typeof consueloPremioRaw === 'string') consueloPremio = consueloPremioRaw;
+
+	const consueloGanadorIdRaw =
+		(payload['consuelo_ganador_id'] as number) ??
+		(payload['consueloGanadorId'] as number) ??
+		(payload['ConsueloGanadorId'] as number) ??
+		null;
+	if (typeof consueloGanadorIdRaw === 'number') consueloGanadorId = consueloGanadorIdRaw;
+	else if (
+		payload['consuelo_ganador_id'] == null &&
+		payload['consueloGanadorId'] == null &&
+		payload['ConsueloGanadorId'] == null
+	) {
+		// keep
+	}
+
+	const consueloSorteadoRaw =
+		(payload['consuelo_sorteado'] as boolean) ??
+		(payload['consueloSorteado'] as boolean) ??
+		(payload['ConsueloSorteado'] as boolean);
+	if (typeof consueloSorteadoRaw === 'boolean') consueloSorteado = consueloSorteadoRaw;
+	else if (consueloGanadorIdRaw != null) consueloSorteado = true;
+
+	const consueloSorteadoAtRaw =
+		(payload['consuelo_sorteado_at'] as string) ??
+		(payload['consueloSorteadoAt'] as string) ??
+		(payload['ConsueloSorteadoAt'] as string) ??
+		null;
+	if (typeof consueloSorteadoAtRaw === 'string') consueloSorteadoAt = consueloSorteadoAtRaw;
+
+	const consueloSeedRaw =
+		(payload['consuelo_sorteo_seed'] as string) ??
+		(payload['consueloSorteoSeed'] as string) ??
+		(payload['ConsueloSorteoSeed'] as string) ??
+		null;
+	if (typeof consueloSeedRaw === 'string') consueloSorteoSeed = consueloSeedRaw;
+
+	const consueloDescartadoAtRaw =
+		(payload['consuelo_descartado_at'] as string) ??
+		(payload['consueloDescartadoAt'] as string) ??
+		(payload['ConsueloDescartadoAt'] as string) ??
+		null;
+	if (typeof consueloDescartadoAtRaw === 'string') consueloDescartadoAt = consueloDescartadoAtRaw;
+
+	const consueloDescartadoRaw =
+		(payload['consuelo_descartado'] as boolean) ??
+		(payload['consueloDescartado'] as boolean) ??
+		(payload['ConsueloDescartado'] as boolean);
+	if (typeof consueloDescartadoRaw === 'boolean') consueloDescartado = consueloDescartadoRaw;
+	else if (consueloDescartadoAtRaw != null) consueloDescartado = true;
+
+	const elegiblesRaw =
+		(payload['elegibles_count'] as number) ??
+		(payload['elegiblesCount'] as number) ??
+		(payload['ElegiblesCount'] as number) ??
+		null;
+	if (typeof elegiblesRaw === 'number') elegiblesCount = elegiblesRaw;
+
+	if (payload['consuelo_snapshot_json'] != null || payload['consueloSnapshotJson'] != null) {
+		// snapshot_json string maybe, but we treat as length for elegiblesCount if not already set
+		if (elegiblesCount == null) {
+			const snap =
+				(payload['consuelo_snapshot_json'] as string) ??
+				(payload['consueloSnapshotJson'] as string) ??
+				null;
+			if (typeof snap === 'string' && snap.trim().startsWith('[')) {
+				try {
+					const arr = JSON.parse(snap) as unknown[];
+					elegiblesCount = arr.length;
+				} catch {
+					// ignore
+				}
+			}
+		}
+	}
 }
 
 function setConectados(n: number) {
@@ -333,6 +551,19 @@ function reset() {
 	pausado = false;
 	_frozenTiempo = null;
 	totalPreguntas = null;
+	ganadorConfirmado = false;
+	ganadorParticipanteId = null;
+	ganadorConfirmadoAt = null;
+	ganadorConfirmadoPor = null;
+	consueloHabilitado = false;
+	consueloPremio = null;
+	consueloGanadorId = null;
+	consueloSorteadoAt = null;
+	consueloSorteoSeed = null;
+	consueloDescartadoAt = null;
+	elegiblesCount = null;
+	consueloSorteado = false;
+	consueloDescartado = false;
 }
 
 export const contestStore = {
@@ -369,6 +600,45 @@ export const contestStore = {
 	get _tick(): number {
 		return _tick;
 	},
+	get ganadorConfirmado(): boolean {
+		return ganadorConfirmado;
+	},
+	get ganadorParticipanteId(): number | null {
+		return ganadorParticipanteId;
+	},
+	get ganadorConfirmadoAt(): string | null {
+		return ganadorConfirmadoAt;
+	},
+	get ganadorConfirmadoPor(): string | null {
+		return ganadorConfirmadoPor;
+	},
+	get consueloHabilitado(): boolean {
+		return consueloHabilitado;
+	},
+	get consueloPremio(): string | null {
+		return consueloPremio;
+	},
+	get consueloGanadorId(): number | null {
+		return consueloGanadorId;
+	},
+	get consueloSorteadoAt(): string | null {
+		return consueloSorteadoAt;
+	},
+	get consueloSorteoSeed(): string | null {
+		return consueloSorteoSeed;
+	},
+	get consueloDescartadoAt(): string | null {
+		return consueloDescartadoAt;
+	},
+	get elegiblesCount(): number | null {
+		return elegiblesCount;
+	},
+	get consueloSorteado(): boolean {
+		return consueloSorteado;
+	},
+	get consueloDescartado(): boolean {
+		return consueloDescartado;
+	},
 	setConectados,
 	setRespondieron,
 	setEstado,
@@ -382,5 +652,7 @@ export const contestStore = {
 	handleContestResumed,
 	handleContestCancelled,
 	handleContestState,
+	handleGanadorConfirmado,
+	handleConsueloSorteado,
 	reset
 };

@@ -171,19 +171,23 @@ Cada change se implementa con `/opsx-propose` y `/opsx-apply`, siguiendo el fluj
 
 ## Change 9: winner-and-prizes (despues de admin-panel-ui)
 
-**Estado:** Pendiente de planificar
+**Estado:** Completado — 20/20 tasks, 223/223 tests (196 previos + 27 nuevos: `WinnerAndPrizesTests` 7, `ConsueloSorteoTests` 10, `PremioEntregaStateTests` 6, `WinnerMultiTenancyTests` 1, `FlujoCompletoConcursoPremiosTests` 3 con 500 participantes), migración `20261211053040_AddWinnerAndPrizes` (11/12/2026).
 
-**Incluye:**
-- Identificacion de ganador (mayor puntaje, desempate)
-- Mostrar ganador con sus 3 favoritos
-- Confirmacion de ganador por operador
-- Sorteo de consuelo (entre los que completaron todas las respuestas)
-- Gestion de premios (estados: pendiente, contactado, entregado)
-- Exportacion de resultados
+**Implementado:**
+- `PremioEntrega` (`Id, EventoId, ParticipanteId, OrganizadorId, Tipo principal|consuelo, Estado pendiente→contactado→reservado→en_preparacion→entregado, DescripcionPremio, FavoritoSnapshotJson, Notas, CreatedAt/UpdatedAt`) + `EstadoPremio` enum + `TipoPremio` + `Evento` ampliado con `GanadorParticipanteId, GanadorConfirmadoAt/Por, ConsueloGanadorId/SorteadoAt/Seed/SnapshotJson/DescartadoAt` + migración nullable `AddWinnerAndPrizes` (`HasQueryFilter` por `OrganizadorId`, `ux_premio_evento_tipo`, jsonb)
+- `IWinnerService`/`WinnerService` (`IdentificarGanadorAsync` vía `IRankingService.GetRankingAsync` desempate `puntaje→bonus→perfectas` + `empate_compartido`, `ConfirmarGanadorAsync` idempotente `finalizado` → `PremioEntrega principal pendiente` + `GanadorConfirmadoAt/Por`) + ranking congelado tras `finalizado`
+- `IConsueloService`/`ConsueloService` (`SortearAsync` `RandomNumberGenerator.GetInt32` + `seed` Base64 + elegibles `count(Respuestas)>=min` excluye ganador, `DescartarAsync`, re-sorteo `?forzar=true` audit trail en `PremioEntrega.Notas`)
+- `IPremioEntregaService` (`AvanzarEstadoAsync` secuencial `(int)nuevo==(int)actual+1`, `ListarAsync`, `ExportCsvAsync`, bloqueo `archivado` 409)
+- `EventoService.CambiarEstadoAsync` para `archivado` exige `ganador_confirmado` y si `consuelo_habilitado` exige `consuelo_sorteado||descartado` →409 `premios_no_confirmados/consuelo_pendiente`, bloquea `POST/PATCH /premios` tras `archivado`
+- `PremiosController` `[Authorize]` JWT (`CurrentOrganizadorAccessor`, `IgnoreQueryFilters` `PlatformAdmin`, owner 404): `POST .../premios/ganador/confirmar`, `POST .../consuelo/sortear{?forzar}`, `POST .../consuelo/descartar`, `GET .../premios`, `PATCH .../premios/{id}/estado`, `GET .../premios/export?format=csv`, `GET /ranking/export?format=csv`, `GET /resultado/export?format=csv` (BOM `\uFEFF`, `text/csv; charset=utf-8`, `attachment; filename=evento_{id}_{tipo}.csv`, columnas `posicion,participante_id,nombre,email,puntaje_total,bonus_total,perfectas,premio,estado_premio`)
+- `ContestController` `GET /eventos/{id}` y `GET /concurso/estado` exponen `ganador_confirmado, consuelo_*`, `GET /resultado` incluye `ganador_principal.favoritos[3]` snapshot inmutable
+- `IContestNotifier`/`ContestHubNotifier`/`NoOp` con `BroadcastGanadorConfirmado`/`BroadcastConsueloSorteado` (`Clients.Group("evento_{id}").SendAsync("ganador_confirmado"/"consuelo_sorteado")`), `ContestHub.BuildContestStateAsync`/`Rejoin` incluye `ganador_confirmado, consuelo_*` en `contest_state`, `PremiosController` broadcastea tras `SaveChanges`
+- Frontend `resultado/+page.svelte` (loader `Promise.all /resultado, /ranking, /premios, /eventos/{id}` Bearer, `GanadorCard` badge + 3 `ElementoSnapshot` thumb/webp, `Confirmar ganador` modal → `POST .../confirmar`, `ConsueloCard` `Sortear/Re-sortear?forzar/Descartar` + `elegibles_count`, `Tabla Premios` `<select>` secuencial + bloqueo `archivado`, 3 botones `Exportar CSV` `Content-Disposition`, toasts; `operacion/+page.svelte` banner en vivo), `contestHub.ts` handlers `onGanadorConfirmado/onConsueloSorteado`, `contest.svelte.ts` state + `handleGanadorConfirmado/ConsueloSorteado` + `handleContestState` Rejoin
+- Tests `WinnerAndPrizesTests` (ganador determinístico + idempotencia + cross-tenant 404/401 + snapshot sobrevive borrado + empate), `ConsueloSorteoTests` (100 elegibles crypto, `RandomNumberGenerator`, 409 `sin_elegibles/ya_sorteado/no_habilitado/no_confirmado`, re-sorteo audit), `PremioEntregaStateTests` (transiciones + 404 tenant + `evento_archivado`), `WinnerMultiTenancyTests` (todos endpoints 404 tenant), `FlujoCompletoConcursoPremiosTests` (500 participantes 15 preguntas → `confirmar` idempotente → `sortear` `min=15`/`0` → `pendiente→entregado` ambos premios → CSV BOM → `archivado` bloquea `PATCH` 409 + ranking congelado, empate `1,1,3`)
 
-**Ver:** `context/contest.md` para mecanica de ganadores
+**Ver:** `context/contest.md`, `context/domain-model.md`, `openspec/changes/winner-and-prizes/` (spec, design, tasks 20/20), `openspec/specs/winner-and-prizes/spec.md`, `frontend/src/routes/(admin)/eventos/[id]/resultado/+page.svelte`, `frontend/src/lib/contestHub.ts`
 
-**Depende de:** admin-panel-ui (para tener panel de operacion)
+**Depende de:** admin-panel-ui (completado 10/12/2026)
 
 ---
 
@@ -245,7 +249,7 @@ Este roadmap es una guia, no esta grabado en piedra. El orden puede ajustarse se
 
 Lo importante es mantener el enfoque incremental y verificar que cada change funciona antes de continuar.
 
-## Estado actual (10/12/2026)
+## Estado actual (11/12/2026)
 
 - Change `mvp-foundation`: completado y archivado (`2026-11-15-mvp-foundation`).
 - Change `add-auth`: completado y archivado (`2026-12-06-add-auth`, commit `9eaf5a8`) — 21/21 tasks, 44/44 tests, specs sincronizados.
@@ -255,5 +259,6 @@ Lo importante es mantener el enfoque incremental y verificar que cada change fun
 - Change `media-upload`: **completado 09/12/2026** — 20/20 tasks, migración `20261208232053_AddMediaUpload`, `MediaAsset` + `MinioImageStorageService` + `ImageSharpProcessingService`, `MediaController` + `ElementoImagen`/`PreguntaImagen`, catálogo resuelve `thumb/webp`, tests 30+ nuevos (ver `openspec/changes/archive/2026-12-09-media-upload/`).
 - Change `contest-realtime`: **completado 09/12/2026** — 21/21 tasks, 196/196 tests (190 previos + 6 nuevos: `FlujoCompletoConcursoTests`, `ContestMultiTenancyTests`, `ContestSeguridadTests`), migración `20261209084311_AddContestRealtime`, `ContestHub` + `ContestService` + `ScoringService`/`RankingService`/`OptionShuffler`, countdown 60s + 15 preguntas + scoring 150/133 + ranking desempate + rate-limit 30/min `Retry-After`. Ver `context/contest.md`, `openspec/changes/contest-realtime/`.
 - Change `admin-panel-ui`: **completado 10/12/2026** — 21/21 tasks, `docker compose up --build` (api, postgres, minio, frontend `PUBLIC_API_URL=http://api:5000`), `npm run check` 0 errors / `npm run lint` 0 errors / `npm run build` OK, Playwright `frontend/tests/admin-panel.spec.ts` (login→crear evento→15 preguntas→confirmar→operación mock Hub→resultado) + `WebApplicationFactory` flujo admin (`FlujoCompletoTests`/`FlujoCompletoConcursoTests`), `frontend/Dockerfile` `adapter-node`, `nginx/default.conf` `location /hub/` con `Upgrade`/`Connection` `proxy_http_version 1.1`. Ver `context/admin.md`, `openspec/changes/admin-panel-ui/`.
+- Change `winner-and-prizes`: **completado 11/12/2026** — 20/20 tasks, 223/223 tests (196 previos + 27 nuevos), migración `20261211053040_AddWinnerAndPrizes`, `PremioEntrega` + `Evento` ganador/consuelo + `WinnerService`/`ConsueloService` crypto + `PremioEntregaService` + `PremiosController` 9 endpoints + CSV BOM + `ContestHub` `ganador_confirmado`/`consuelo_sorteado` + frontend resultado/operacion + `contestHub`/`contest.svelte`. `openspec validate winner-and-prizes --strict` válido, `npm run check` 0 errors / `lint` 0 errors / `build` OK. Ver `openspec/changes/winner-and-prizes/`.
 - Repositorio público: https://github.com/Emmanuel-Valdez/Premialive
-- **Próximo paso:** `winner-and-prizes` (identificación ganador, confirmación, sorteo consuelo, gestión premios) — dependencia `admin-panel-ui` satisfecha. `openspec validate admin-panel-ui --strict` pasa sin warnings. `openspec update` ejecutado 09/12/2026 (2.3.0) — pendiente `openspec archive admin-panel-ui` tras review.
+- **Próximo paso:** post-MVP (`integrations-ecommerce`, `email-marketing`, `advanced-analytics`, etc.) — pendiente proponer tras archivar `winner-and-prizes`.

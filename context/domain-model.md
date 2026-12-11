@@ -150,6 +150,13 @@ activo ──▶ revocado
 - **Favorito**: `ParticipanteId+Posicion` unique ya existente + índices `EventoId`, `ParticipanteId`; `ElementoSnapshot` JSON (`nombre, descripcion, imagen_principal, precio, moneda, categoria`) inmutable, `ElementoId` `SET NULL` al eliminar elemento, bloqueo server-authoritative por `Estado`/`CatalogoHabilitado`.
 - **ElementoImpresion / ElementoClick**: tablas ligeras (`Id, ElementoId, EventoId, ParticipanteId, CreatedAt`), índices `(EventoId,ElementoId)` + `(ParticipanteId)` y unique `(ParticipanteId,ElementoId,EventoId)` idempotente; `MetricaCatalogoService` agrupa votos `3/2/1` (`popularidad`) y cuenta `impresiones`/`clics`, `tasa_completitud`, export CSV.
 
+### Campos y entidades implementados en winner-and-prizes (11/12/2026)
+
+- **Evento (ampliado)**: `GanadorParticipanteId int? FK`, `GanadorConfirmadoAt/Por`, `ConsueloGanadorId`, `ConsueloSorteadoAt`, `ConsueloSorteoSeed` (Base64 32 bytes crypto), `ConsueloSnapshotJson` (elegibles ids jsonb), `ConsueloDescartadoAt`; expuestos snake_case `ganador_confirmado`, `consuelo_habilitado`, etc. en `EventoResponse`/`ContestController` `GetEstado`/`GetResultado`.
+- **PremioEntrega**: `Id, EventoId, ParticipanteId, OrganizadorId (denormalizado), Tipo (principal|consuelo), Estado (pendiente→contactado→reservado→en_preparacion→entregado), DescripcionPremio (1ra preferencia snapshot), FavoritoSnapshotJson, Notas (audit re-sorteo), CreatedAt/UpdatedAt`; `HasQueryFilter(OrganizadorId==Current)`, índices `EventoId/ParticipanteId/OrganizadorId`, unique `ux_premio_evento_tipo`, FK `Evento CASCADE`/`Participante RESTRICT`.
+- **Servicios**: `WinnerService` (ranking desempate `puntaje→bonus→perfectas`, `empate_compartido` `posicion=1,1,3`), `ConsueloService` (`RandomNumberGenerator.GetInt32`, `min>=ConsueloMinRespuestas` default `CantidadPreguntas`, excluye ganador), `PremioEntregaService` (secuencial `+1`, bloqueo `archivado` 409).
+- **Regla archivado**: `archivado` solo si `ganador_confirmado` y si `consuelo_habilitado` entonces `consuelo_sorteado||descartado`; tras `archivado` bloquea `PATCH` premios 409 `evento_archivado`.
+
 ## Supuestos de modelo
 
 - Un participante puede inscribirse en multiples eventos (pero cada inscripcion es independiente).

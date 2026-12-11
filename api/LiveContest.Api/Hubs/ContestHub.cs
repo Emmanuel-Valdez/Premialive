@@ -229,7 +229,20 @@ public class ContestHub : Hub
             pregunta_actual = preguntaActual,
             ranking = ranking,
             contest_pausado = evento.ContestPausado,
-            tiempo_restante = tiempoRestanteGlobal
+            tiempo_restante = tiempoRestanteGlobal,
+            ganador_confirmado = evento.GanadorParticipanteId.HasValue,
+            ganador_participante_id = evento.GanadorParticipanteId,
+            ganador_confirmado_at = evento.GanadorConfirmadoAt,
+            ganador_confirmado_por = evento.GanadorConfirmadoPor,
+            consuelo_habilitado = evento.ConsueloHabilitado,
+            premio_consuelo = evento.PremioConsuelo,
+            consuelo_ganador_id = evento.ConsueloGanadorId,
+            consuelo_sorteado_at = evento.ConsueloSorteadoAt,
+            consuelo_sorteo_seed = evento.ConsueloSorteoSeed,
+            consuelo_snapshot_json = evento.ConsueloSnapshotJson,
+            consuelo_descartado_at = evento.ConsueloDescartadoAt,
+            consuelo_sorteado = evento.ConsueloGanadorId.HasValue && evento.ConsueloSorteadoAt.HasValue,
+            consuelo_descartado = evento.ConsueloDescartadoAt.HasValue
         };
     }
 

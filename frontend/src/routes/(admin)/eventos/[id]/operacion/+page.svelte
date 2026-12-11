@@ -56,6 +56,10 @@
 
 	let controlBusy = $state<string | null>(null);
 
+	let liveBanner = $state<string | null>(null);
+	let liveBannerType = $state<'success' | 'info'>('success');
+	let liveBannerTimeout: ReturnType<typeof setTimeout> | null = null;
+
 	let hubInstance: ReturnType<typeof createContestHub> | null = null;
 	let unsubscribers: Array<() => void> = [];
 
@@ -75,6 +79,10 @@
 	let storeTop5 = $derived(contestStore.top5 as RankingEntry[]);
 	let storeConectados = $derived(contestStore.conectados);
 	let storeRespondieron = $derived(contestStore.respondieron);
+	let storeGanadorConfirmado = $derived(contestStore.ganadorConfirmado);
+	let storeConsueloSorteado = $derived(contestStore.consueloSorteado);
+	let storeConsueloHabilitado = $derived(contestStore.consueloHabilitado);
+	let storeConsueloGanadorId = $derived(contestStore.consueloGanadorId);
 
 	// Keep local synced with store for display when store updates
 	$effect(() => {
@@ -280,6 +288,10 @@
 		}
 		hubConnected = false;
 		hubStateText = 'desconectado';
+		if (liveBannerTimeout) {
+			clearTimeout(liveBannerTimeout);
+			liveBannerTimeout = null;
+		}
 	}
 
 	async function connectHub(): Promise<void> {
@@ -336,6 +348,22 @@
 				toast.error('Concurso cancelado');
 				void loadEvento();
 			});
+			const offGanador = hub.onGanadorConfirmado((data: unknown) => {
+				contestStore.handleGanadorConfirmado(data as unknown as Record<string, unknown>);
+				showLiveBanner('Ganador confirmado — broadcast en vivo', 'success');
+				toast.success('Ganador confirmado (en vivo)');
+				void loadEstado();
+				void loadEvento();
+			});
+			const offConsuelo = hub.onConsueloSorteado((data: unknown) => {
+				contestStore.handleConsueloSorteado(data as unknown as Record<string, unknown>);
+				showLiveBanner('Consuelo sorteado — broadcast en vivo', 'success');
+				toast.success('Consuelo sorteado (en vivo)');
+				void loadEstado();
+			});
+			const offState = hub.onContestState((data: unknown) => {
+				contestStore.handleContestState(data as unknown as Record<string, unknown>);
+			});
 
 			unsubscribers.push(
 				offCountdown,
@@ -345,7 +373,10 @@
 				offEnded,
 				offPaused,
 				offResumed,
-				offCancelled
+				offCancelled,
+				offGanador,
+				offConsuelo,
+				offState
 			);
 
 			// reconnection handlers
@@ -542,6 +573,15 @@
 		);
 	}
 
+	function showLiveBanner(msg: string, type: 'success' | 'info' = 'success') {
+		liveBanner = msg;
+		liveBannerType = type;
+		if (liveBannerTimeout) clearTimeout(liveBannerTimeout);
+		liveBannerTimeout = setTimeout(() => {
+			liveBanner = null;
+		}, 5500);
+	}
+
 	// Derived display helpers
 	let displayEstado = $derived(estadoLabel(estadoConcurso).toUpperCase());
 	let isEnVivo = $derived(displayEstado === 'EN_VIVO' || estadoConcurso === 'en_vivo');
@@ -637,6 +677,40 @@
 		</span>
 	</div>
 
+	{#if liveBanner}
+		<div
+			class="rounded-[12px] border px-4 py-3 flex items-center justify-between gap-3 text-[13px] {liveBannerType ===
+			'success'
+				? 'bg-forest/10 border-forest/20 text-forest'
+				: 'bg-indigo/10 border-indigo/20 text-indigo'}"
+		>
+			<span class="font-medium">{liveBanner}</span>
+			<button
+				type="button"
+				onclick={() => (liveBanner = null)}
+				class="h-7 rounded-full border border-current px-3 text-[11px] opacity-70 hover:opacity-100"
+				>Cerrar</button
+			>
+		</div>
+	{/if}
+	{#if storeGanadorConfirmado}
+		<div
+			class="rounded-[12px] border border-forest/20 bg-forest/10 px-4 py-3 flex flex-wrap items-center gap-2 text-[12px] text-forest"
+		>
+			<span class="h-2 w-2 rounded-full bg-forest animate-pulse"></span>
+			Ganador confirmado — premio principal en pendiente · ver en
+			<a href="/admin/eventos/{eventoId}/resultado" class="underline font-medium">Resultado</a>
+			{#if storeConsueloSorteado}
+				<span
+					class="ml-2 inline-flex items-center rounded-full bg-indigo text-white px-2 py-1 text-[11px]"
+					>Consuelo sorteado ID {storeConsueloGanadorId}</span
+				>
+			{:else if storeConsueloHabilitado}
+				<span class="ml-2 text-[11px] text-stone">Consuelo habilitado — pendiente sorteo</span>
+			{/if}
+		</div>
+	{/if}
+
 	<!-- Header Operación -->
 	<div
 		class="rounded-[16px] border border-border bg-white overflow-hidden shadow-[0_2px_10px_rgba(0,0,0,0.04)]"
@@ -693,7 +767,9 @@
 						<span class="font-mono">accessTokenFactory</span>
 						· backoff [0,1s,2s,4s,10s] · <span class="font-mono">JoinEvent → contest_state</span>
 						{#if evento}<span class="hidden sm:inline"
-								>· preguntas_congeladas={isCongelado(evento as unknown as Record<string, unknown>) ? 'true' : 'false'}</span
+								>· preguntas_congeladas={isCongelado(evento as unknown as Record<string, unknown>)
+									? 'true'
+									: 'false'}</span
 							>{/if}
 					</p>
 				</div>

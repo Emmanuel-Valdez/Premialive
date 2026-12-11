@@ -11,4 +11,6 @@ public interface IContestNotifier
     Task BroadcastContestPaused(int eventoId, object payload, CancellationToken ct = default);
     Task BroadcastContestResumed(int eventoId, object payload, CancellationToken ct = default);
     Task BroadcastRankingUpdated(int eventoId, object payload, CancellationToken ct = default);
+    Task BroadcastGanadorConfirmado(int eventoId, object payload, CancellationToken ct = default);
+    Task BroadcastConsueloSorteado(int eventoId, object payload, CancellationToken ct = default);
 }

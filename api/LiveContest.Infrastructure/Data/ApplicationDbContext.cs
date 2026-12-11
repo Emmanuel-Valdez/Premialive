@@ -32,6 +32,7 @@ public class ApplicationDbContext : IdentityDbContext
     public DbSet<ElementoClick> ElementoClicks => Set<ElementoClick>();
     public DbSet<Respuesta> Respuestas => Set<Respuesta>();
     public DbSet<MediaAsset> MediaAssets => Set<MediaAsset>();
+    public DbSet<PremioEntrega> PremioEntregas => Set<PremioEntrega>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -59,10 +60,30 @@ public class ApplicationDbContext : IdentityDbContext
             e.Property(x => x.TiempoTransicionSec).HasDefaultValue(4);
             e.HasIndex(x => new { x.OrganizadorId, x.Slug }).IsUnique();
             e.HasIndex(x => x.Estado);
+            e.HasIndex(x => x.GanadorParticipanteId);
+            e.HasIndex(x => x.ConsueloGanadorId);
+            e.Property(x => x.GanadorConfirmadoPor).HasMaxLength(450);
+            e.Property(x => x.ConsueloSorteoSeed).HasMaxLength(100);
+            if (Database.ProviderName == "Microsoft.EntityFrameworkCore.InMemory")
+            {
+                e.Property(x => x.ConsueloSnapshotJson);
+            }
+            else
+            {
+                e.Property(x => x.ConsueloSnapshotJson).HasColumnType("jsonb");
+            }
             e.HasOne(x => x.Organizador)
                 .WithMany(o => o.Eventos)
                 .HasForeignKey(x => x.OrganizadorId)
                 .OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.GanadorParticipante)
+                .WithMany()
+                .HasForeignKey(x => x.GanadorParticipanteId)
+                .OnDelete(DeleteBehavior.SetNull);
+            e.HasOne(x => x.ConsueloGanador)
+                .WithMany()
+                .HasForeignKey(x => x.ConsueloGanadorId)
+                .OnDelete(DeleteBehavior.SetNull);
             // ponytail: deny-by-default tenant filter; null accessor sees nothing.
             e.HasQueryFilter(x => x.OrganizadorId == CurrentOrganizadorId);
         });
@@ -240,6 +261,35 @@ public class ApplicationDbContext : IdentityDbContext
                 .WithMany()
                 .HasForeignKey(x => x.OrganizadorId)
                 .OnDelete(DeleteBehavior.Cascade);
+            e.HasQueryFilter(x => x.OrganizadorId == CurrentOrganizadorId);
+        });
+
+        modelBuilder.Entity<PremioEntrega>(e =>
+        {
+            e.Property(x => x.Tipo).HasConversion<string>();
+            e.Property(x => x.Estado).HasConversion<string>();
+            e.Property(x => x.DescripcionPremio).HasMaxLength(500);
+            e.Property(x => x.Notas).HasMaxLength(2000);
+            if (Database.ProviderName == "Microsoft.EntityFrameworkCore.InMemory")
+            {
+                e.Property(x => x.FavoritoSnapshotJson);
+            }
+            else
+            {
+                e.Property(x => x.FavoritoSnapshotJson).HasColumnType("jsonb");
+            }
+            e.HasIndex(x => x.EventoId);
+            e.HasIndex(x => x.ParticipanteId);
+            e.HasIndex(x => x.OrganizadorId);
+            e.HasIndex(x => new { x.EventoId, x.Tipo }).IsUnique().HasDatabaseName("ux_premio_evento_tipo");
+            e.HasOne(x => x.Evento)
+                .WithMany(ev => ev.PremioEntregas)
+                .HasForeignKey(x => x.EventoId)
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Participante)
+                .WithMany()
+                .HasForeignKey(x => x.ParticipanteId)
+                .OnDelete(DeleteBehavior.Restrict);
             e.HasQueryFilter(x => x.OrganizadorId == CurrentOrganizadorId);
         });
     }

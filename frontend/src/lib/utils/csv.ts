@@ -152,7 +152,7 @@ export async function exportCsvViaFetch(
 	fallbackFilename: string,
 	getTokenFn?: () => string | null
 ): Promise<void> {
-	const effectiveToken = token ?? (getTokenFn?.() ?? null);
+	const effectiveToken = token ?? getTokenFn?.() ?? null;
 	const headers: Record<string, string> = {};
 	if (effectiveToken) headers['Authorization'] = `Bearer ${effectiveToken}`;
 
@@ -208,7 +208,12 @@ export function generateParticipantesCsv(
 		const email = esc(strField(raw, 'email', 'Email'));
 		const telRaw = strField(raw, 'telefono', 'Telefono');
 		const telefonoCell = telRaw ? esc(telRaw) : '';
-		const cons = boolField(raw, 'consentimientoComercial', 'consentimiento_comercial', 'ConsentimientoComercial')
+		const cons = boolField(
+			raw,
+			'consentimientoComercial',
+			'consentimiento_comercial',
+			'ConsentimientoComercial'
+		)
 			? 'true'
 			: 'false';
 		const created = strField(raw, 'createdAt', 'created_at', 'CreatedAt');
@@ -233,7 +238,14 @@ export function generateRankingCsv(ranking: RankingCsvItem[], eventoId: number |
 			strField(raw, 'participante', 'Participante') ||
 			`Participante #${numField(raw, 'participanteId', 'participante_id', 'ParticipanteId', 'id', 'Id')}`;
 		const participante = esc(nombreRaw);
-		const puntaje = numField(raw, 'puntajeTotal', 'puntaje_total', 'PuntajeTotal', 'puntaje', 'Puntaje');
+		const puntaje = numField(
+			raw,
+			'puntajeTotal',
+			'puntaje_total',
+			'PuntajeTotal',
+			'puntaje',
+			'Puntaje'
+		);
 		const bonus = numField(raw, 'bonusTotal', 'bonus_total', 'BonusTotal', 'bonus', 'Bonus');
 		const perfectas = numField(raw, 'perfectas', 'Perfectas');
 		const tiempoVal = numOrNull(raw, 'tiempoPromedio', 'tiempo_promedio', 'TiempoPromedio');

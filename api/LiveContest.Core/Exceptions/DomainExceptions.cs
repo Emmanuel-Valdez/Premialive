@@ -338,3 +338,128 @@ public class OpcionInvalidaException : Exception
 
     public int OpcionIdx { get; }
 }
+
+public class ConcursoNoFinalizadoException : Exception
+{
+    public ConcursoNoFinalizadoException(int eventoId, EstadoEvento estado)
+        : base($"El concurso del evento {eventoId} aun no finalizo (estado: {estado}).")
+    {
+        EventoId = eventoId;
+        Estado = estado;
+    }
+
+    public int EventoId { get; }
+    public EstadoEvento Estado { get; }
+}
+
+public class GanadorNoEncontradoException : Exception
+{
+    public GanadorNoEncontradoException(int eventoId)
+        : base($"No se pudo determinar ganador para el evento {eventoId}.")
+    {
+        EventoId = eventoId;
+    }
+
+    public int EventoId { get; }
+}
+
+public class ConsueloNoHabilitadoException : Exception
+{
+    public ConsueloNoHabilitadoException(int eventoId)
+        : base($"El evento {eventoId} no tiene consuelo habilitado.")
+    {
+        EventoId = eventoId;
+    }
+
+    public int EventoId { get; }
+}
+
+public class GanadorNoConfirmadoException : Exception
+{
+    public GanadorNoConfirmadoException(int eventoId)
+        : base($"El ganador del evento {eventoId} aun no esta confirmado.")
+    {
+        EventoId = eventoId;
+    }
+
+    public int EventoId { get; }
+}
+
+public class YaSorteadoException : Exception
+{
+    public YaSorteadoException(int eventoId)
+        : base($"El evento {eventoId} ya tiene sorteo de consuelo.")
+    {
+        EventoId = eventoId;
+    }
+
+    public int EventoId { get; }
+}
+
+public class SinElegiblesException : Exception
+{
+    public SinElegiblesException(int eventoId)
+        : base($"No hay elegibles para consuelo en evento {eventoId}.")
+    {
+        EventoId = eventoId;
+    }
+
+    public int EventoId { get; }
+}
+
+public class EventoArchivadoException : Exception
+{
+    public EventoArchivadoException(int eventoId)
+        : base($"El evento {eventoId} esta archivado.")
+    {
+        EventoId = eventoId;
+    }
+
+    public int EventoId { get; }
+}
+
+public class PremioNoEncontradoException : Exception
+{
+    public PremioNoEncontradoException(int premioId)
+        : base($"Premio {premioId} no encontrado.")
+    {
+        PremioId = premioId;
+    }
+
+    public int PremioId { get; }
+}
+
+public class TransicionInvalidaPremioException : Exception
+{
+    public TransicionInvalidaPremioException(EstadoPremio desde, EstadoPremio hacia)
+        : base($"Transicion invalida de '{desde}' a '{hacia}'.")
+    {
+        Desde = desde;
+        Hacia = hacia;
+    }
+
+    public EstadoPremio Desde { get; }
+    public EstadoPremio Hacia { get; }
+}
+
+public class PremiosNoConfirmadosException : Exception
+{
+    public PremiosNoConfirmadosException(int eventoId)
+        : base($"El evento {eventoId} no tiene ganador confirmado.")
+    {
+        EventoId = eventoId;
+    }
+
+    public int EventoId { get; }
+}
+
+public class ConsueloPendienteException : Exception
+{
+    public ConsueloPendienteException(int eventoId)
+        : base($"El evento {eventoId} tiene consuelo pendiente.")
+    {
+        EventoId = eventoId;
+    }
+
+    public int EventoId { get; }
+}
